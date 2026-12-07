@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "app.storm"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.storm"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
     }
