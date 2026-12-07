@@ -1,0 +1,58 @@
+# Storm for Android (first slice)
+
+Native Kotlin + Jetpack Compose app for Storm: tasks, calendar and drive, local-first,
+syncing with PocketBase on your Mac over Tailscale. It follows the same sync rules as the
+Mac app: `storm-spec/SYNC-SPEC.md` in the project files.
+
+## What works in this slice
+
+| Area | State |
+|---|---|
+| Sign in | Email + password against your PocketBase `users` collection |
+| Tasks | List, add, edit, complete, delete; due date, priority, project |
+| Calendar | Week agenda, add/edit/delete events, all-day, daily/weekly/monthly repeats with an end date, "skip only this day" |
+| Drive | Browse folders, create folders, upload (picker or Share to Storm from any app), open files, delete |
+| Offline | Every change is saved on the phone first and sent when the Mac is reachable |
+| Sync | Push then pull on app start, ~1 s after edits, every 60 s while open, every 15 min in the background |
+
+App icon: the indigo cloud-and-bolt icon from the project's icon thread.
+
+Not in this slice yet: reminder notifications on the phone, realtime (SSE) instant updates,
+Today screen and home-screen widget, project management screen, token in Android Keystore.
+
+## Layout
+
+```
+core/   Plain Kotlin (no Android): sync engine, PocketBase client, models, recurrence. Has unit tests.
+app/    Android app: Room database, WorkManager, Compose screens.
+```
+
+## Build and install
+
+1. Install Android Studio (free). Open this folder with **File > Open**.
+2. Let it sync Gradle. If it offers to update a library or plugin version, accept.
+3. Phone: Settings > About phone > tap *Build number* 7 times, then turn on *USB debugging*
+   in Developer options. Plug it in and press **Run**.
+4. No Play Store account is needed. Release builds are signed with the debug key on purpose,
+   since the app is only for you.
+
+Core tests run without Android: `./gradlew :core:test`.
+
+## Connect to your Mac
+
+1. On the Mac: PocketBase running (see the Mac app's `server/` folder), with the migration
+   `pb_migrations/1765150000_storm_sync.js` copied in. Public sign-up is off; make your
+   account in the PocketBase dashboard (`http://127.0.0.1:8090/_/`).
+2. On the Mac run `tailscale serve --bg 8090` once (same step as the Mac app's README). PocketBase
+   stays on 127.0.0.1 and your devices reach it at `https://<your-mac>.<tailnet>.ts.net`.
+3. Install Tailscale on the phone, sign in with the same account.
+4. In Storm > Settings, enter the address (for example `https://your-mac.tail1234.ts.net`),
+   your email and password.
+
+## Guesses to check
+
+- Library versions were checked on 2026-12-07 except WorkManager 2.11.0, which is a guess.
+- The app could not be compiled where it was written (no Android SDK there); only `core` was
+  built and tested (19 tests). Expect a few small fixes on the first Android Studio sync.
+- Plain HTTP is also allowed (Tailscale encrypts the link anyway), in case you point it at `http://100.x.y.z:8090`.
+- The sign-in token sits in app-private storage, not yet the Android Keystore.

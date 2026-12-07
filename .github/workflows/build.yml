@@ -1,0 +1,26 @@
+# Builds the app on GitHub's free runners (they come with the Android SDK), runs the core tests,
+# and attaches an installable APK to the run. Download it from the run page onto your phone.
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Core tests
+        run: ./gradlew :core:test
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: storm-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

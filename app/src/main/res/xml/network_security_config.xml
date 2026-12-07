@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PocketBase on the Mac is reached as http://<mac>.<tailnet>.ts.net:8090 or http://100.x.y.z:8090.
+  Plain HTTP is fine there because Tailscale already encrypts the link (WireGuard), so cleartext is
+  allowed. If you later switch to `tailscale serve` with HTTPS, set this back to false.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
