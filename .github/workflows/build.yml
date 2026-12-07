@@ -1,10 +1,13 @@
-# Builds the app on GitHub's free runners (they come with the Android SDK), runs the core tests,
-# and attaches an installable APK to the run. Download it from the run page onto your phone.
+# Builds the app on GitHub's free runners, runs the core tests, and publishes the APK
+# as a GitHub Release on every push to main. Open the Releases page on your phone and tap the .apk.
 name: Build APK
 
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,7 +23,19 @@ jobs:
         run: ./gradlew :core:test
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/*.apk storm-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: storm-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: storm-debug.apk
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v0.1.${{ github.run_number }}"
+          gh release create "$tag" storm-debug.apk \
+            --title "Storm Android $tag" \
+            --notes "Debug build of commit ${GITHUB_SHA::7}. Install storm-debug.apk on your phone." \
+            --latest
