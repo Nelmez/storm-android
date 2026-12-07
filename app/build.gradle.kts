@@ -16,15 +16,29 @@ android {
         applicationId = "app.storm"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes -PversionCode=<run number>, which is also the release tag (v0.1.<n>); the in-app updater compares against it.
+        val code = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionCode = code
+        versionName = "0.1.$code"
+    }
+
+    // One fixed key for every build, so a new APK installs over the old one and keeps your data.
+    // The passwords are not secret on purpose: the keystore is in this private repo. If the repo is ever
+    // made public, make a new key and move it into GitHub Actions secrets.
+    signingConfigs {
+        create("storm") {
+            storeFile = file("storm.keystore")
+            storePassword = "storm-sideload"
+            keyAlias = "storm"
+            keyPassword = "storm-sideload"
+        }
     }
 
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("storm") }
         release {
             isMinifyEnabled = false
-            // Sideloaded personal app: sign release builds with the debug key so you can install them without a store account.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("storm")
         }
     }
 

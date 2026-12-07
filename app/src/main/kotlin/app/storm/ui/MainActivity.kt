@@ -82,6 +82,17 @@ fun StormRoot(container: AppContainer, sharedUri: Uri?, onShareHandled: () -> Un
         onShareHandled()
     }
 
+    // Once per launch, quietly look for a newer release; only mention it if there is one.
+    LaunchedEffect(Unit) {
+        if (container.settings.githubToken.isNotBlank()) {
+            container.updater.check()
+            val state = container.updater.state.value
+            if (state is app.storm.update.UpdateState.Available) {
+                snackbar.showSnackbar("Storm 0.1.${state.release.version} is available. Settings > App updates.")
+            }
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {

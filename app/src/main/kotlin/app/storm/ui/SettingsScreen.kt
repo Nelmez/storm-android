@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import app.storm.update.UpdateState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -45,6 +46,8 @@ fun SettingsScreen(modifier: Modifier) {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val update by c.updater.state.collectAsState()
+    var githubToken by remember { mutableStateOf(c.settings.githubToken) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Settings")
@@ -61,6 +64,38 @@ fun SettingsScreen(modifier: Modifier) {
                     Button(enabled = !state.running, onClick = { scope.launch { c.sync.syncNow() } }) { Text("Sync now") }
                     OutlinedButton(enabled = !state.running, onClick = { scope.launch { c.sync.downloadEverythingAgain() } }) { Text("Download everything again") }
                 }
+            }
+        }
+
+
+        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("App updates", style = MaterialTheme.typography.titleMedium)
+                Text("Installed: version 0.1.${c.updater.installedVersion}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Storm's code lives in a private GitHub repo, so updates need a GitHub token: on github.com open Settings > Developer settings > " +
+                        "Fine-grained tokens, give it only the Nelmez/storm-android repo and read-only access to Contents, then paste it here.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(githubToken, { githubToken = it; c.settings.githubToken = it }, label = { Text("GitHub token") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                when (val u = update) {
+                    UpdateState.Checking -> Text("Checking…")
+                    UpdateState.Downloading -> Text("Downloading the update…")
+                    is UpdateState.UpToDate -> Text("You have the latest version.")
+                    is UpdateState.Failed -> Text(u.message, color = MaterialTheme.colorScheme.error)
+                    UpdateState.NeedsInstallPermission -> {
+                        Text("Allow Storm to install apps in the screen that just opened, come back, then tap Install.")
+                        Button(onClick = { c.updater.openInstaller() }) { Text("Install now") }
+                    }
+                    is UpdateState.Available -> {
+                        Text("Version 0.1.${u.release.version} is available (${u.release.sizeBytes / 1024 / 1024} MB).")
+                        Button(onClick = { scope.launch { c.updater.install(u.release) } }) { Text("Download and install") }
+                    }
+                    UpdateState.Idle -> {}
+                }
+                OutlinedButton(enabled = update != UpdateState.Checking && update != UpdateState.Downloading,
+                    onClick = { scope.launch { c.updater.check() } }) { Text("Check for updates") }
             }
         }
 

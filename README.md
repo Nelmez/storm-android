@@ -38,6 +38,14 @@ app/    Android app: Room database, WorkManager, Compose screens.
 
 Core tests run without Android: `./gradlew :core:test`.
 
+## Updates
+
+Every push to `main` builds and publishes a GitHub Release (tag `v0.1.<run>`, file `storm-debug.apk`).
+In the app: Settings > App updates > paste a fine-grained GitHub token (only this repo, read-only
+*Contents*) > Check for updates. The app checks once per launch when a token is saved.
+Builds are signed with the key in `app/storm.keystore`, so updates install over the old version and keep your data.
+The first build with this key can't install over older ones: uninstall those once.
+
 ## Connect to your Mac
 
 1. On the Mac: PocketBase running (see the Mac app's `server/` folder), with the migration

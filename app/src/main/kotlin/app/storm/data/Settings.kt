@@ -30,4 +30,9 @@ class Settings(context: Context) {
     }
 
     fun clearToken() = save(token = null)
+
+    /** Read-only GitHub token used only by the app updater (the repo is private). */
+    var githubToken: String
+        get() = prefs.getString("githubToken", "") ?: ""
+        set(value) { prefs.edit().putString("githubToken", value.trim()).apply() }
 }

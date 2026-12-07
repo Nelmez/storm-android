@@ -7,6 +7,7 @@ import app.storm.data.RoomLocalStore
 import app.storm.data.Settings
 import app.storm.data.StormDatabase
 import app.storm.drive.DriveFiles
+import app.storm.update.Updater
 import app.storm.sync.SyncController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ class AppContainer(app: Application) {
     val sync = SyncController(app, RoomLocalStore(db), settings, scope)
     val repo = Repository(db.dao(), sync)
     val drive = DriveFiles(app, repo, sync)
+    val updater = Updater(app, settings)
 }
 
 class StormApp : Application() {

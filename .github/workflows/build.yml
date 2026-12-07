@@ -22,7 +22,7 @@ jobs:
       - name: Core tests
         run: ./gradlew :core:test
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug -PversionCode=${{ github.run_number }}
       - name: Name the APK
         run: cp app/build/outputs/apk/debug/*.apk storm-debug.apk
       - uses: actions/upload-artifact@v4
