@@ -7,7 +7,10 @@ plugins {
 
 android {
     namespace = "app.storm"
-    compileSdk = 37
+    // Compose 1.13 needs Android API 37.1 (a minor SDK release).
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "app.storm"
