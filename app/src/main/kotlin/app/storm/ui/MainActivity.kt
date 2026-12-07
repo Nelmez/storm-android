@@ -88,7 +88,7 @@ fun StormRoot(container: AppContainer, sharedUri: Uri?, onShareHandled: () -> Un
             container.updater.check()
             val state = container.updater.state.value
             if (state is app.storm.update.UpdateState.Available) {
-                snackbar.showSnackbar("Storm 0.1.${state.release.version} is available. Settings > App updates.")
+                snackbar.showSnackbar("Storm 0.1.${state.release.version} is available. Settings > Updates.")
             }
         }
     }
