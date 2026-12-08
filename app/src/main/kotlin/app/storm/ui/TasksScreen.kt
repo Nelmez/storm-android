@@ -74,6 +74,7 @@ fun TasksScreen(modifier: Modifier) {
     val someday = open.filter { it.due == null }.sortedByDescending { it.priority.ordinal }
     val done = tasks.filter { it.completed }.sortedByDescending { it.due }
     val projectById = projects.associateBy { it.id }
+    val errorColor = MaterialTheme.colorScheme.error
 
     fun toggle(t: Task) = scope.launch { c.repo.update(Collections.TASKS, t.id, jsonOf("completed" to !t.completed)) }
     fun addQuick() {
@@ -118,7 +119,7 @@ fun TasksScreen(modifier: Modifier) {
                 }
             }
         }
-        section("Overdue", overdue, MaterialTheme.colorScheme.error)
+        section("Overdue", overdue, errorColor)
         section("Today", dueToday)
         section("Upcoming", upcoming)
         section("No date", someday)
