@@ -31,7 +31,7 @@ class GitHubReleases(
         val request = base("$apiBase/repos/$repo/releases/latest").header("Accept", "application/vnd.github+json").build()
         client.newCall(request).execute().use { r ->
             val text = r.body.string()
-            if (r.code == 404 && token().isNullOrBlank()) throw IOException("GitHub says not found. The repo is private, so add a GitHub token in Settings.")
+            if (r.code == 404 && token().isNullOrBlank()) throw IOException("GitHub says not found. If the repo is private, add a GitHub token in Settings.")
             if (r.code == 404) return@use null
             if (!r.isSuccessful) throw IOException("GitHub answered ${r.code}" + if (r.code == 401) ": the token was refused" else "")
             parse(text)

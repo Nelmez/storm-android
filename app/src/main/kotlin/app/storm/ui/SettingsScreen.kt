@@ -139,11 +139,10 @@ fun SettingsScreen(modifier: Modifier) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Installed: version 0.1.${c.updater.installedVersion}", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Storm's code is in a private GitHub repo, so updates need a token: on github.com open Settings > Developer settings > Fine-grained tokens, " +
-                        "pick only the Nelmez/storm-android repo with read-only access to Contents, and paste it here.",
+                    "Storm checks GitHub for new versions each time you open it. A token is only needed if the repo is made private again.",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 )
-                OutlinedTextField(githubToken, { githubToken = it; c.settings.githubToken = it }, label = { Text("GitHub token (read-only)") }, singleLine = true,
+                OutlinedTextField(githubToken, { githubToken = it; c.settings.githubToken = it }, label = { Text("GitHub token (optional)") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 when (val u = update) {
                     UpdateState.Checking -> Text("Checking…")

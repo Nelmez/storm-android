@@ -41,10 +41,16 @@ Core tests run without Android: `./gradlew :core:test`.
 ## Updates
 
 Every push to `main` builds and publishes a GitHub Release (tag `v0.1.<run>`, file `storm-debug.apk`).
-In the app: Settings > Updates > paste a fine-grained GitHub token (only this repo, read-only
-*Contents*) > Check for updates. The app checks once per launch when a token is saved.
-Builds are signed with the key in `app/storm.keystore`, so updates install over the old version and keep your data.
-The first build with this key can't install over older ones: uninstall those once.
+The app checks the latest release each time it opens (Settings > Updates). The repo is public, so no token is needed;
+the optional token field only helps with GitHub rate limits or if the repo is made private again.
+
+## Signing key
+
+The key is **not** in the repo. Create three repository secrets (Settings > Secrets and variables > Actions):
+`STORM_KEYSTORE_BASE64` (the keystore, base64), `STORM_KEYSTORE_PASSWORD` and `STORM_KEY_ALIAS` (`storm`).
+The build fails on purpose if they are missing. Keep a backup of the keystore: if it is lost, the next key
+can't install over the old one and you must uninstall the app once. (An earlier key that was committed to this
+repo's history is burned; never reuse it.)
 
 ## Connect to your Mac
 

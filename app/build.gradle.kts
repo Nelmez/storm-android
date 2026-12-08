@@ -22,23 +22,27 @@ android {
         versionName = "0.1.$code"
     }
 
-    // One fixed key for every build, so a new APK installs over the old one and keeps your data.
-    // The passwords are not secret on purpose: the keystore is in this private repo. If the repo is ever
-    // made public, make a new key and move it into GitHub Actions secrets.
-    signingConfigs {
-        create("storm") {
-            storeFile = file("storm.keystore")
-            storePassword = "storm-sideload"
-            keyAlias = "storm"
-            keyPassword = "storm-sideload"
+    // Release signing key: never in the repo. CI decodes it from GitHub Actions secrets and passes the path and
+    // password in the environment (see .github/workflows/build.yml). Without them (a local build) Android's own
+    // debug key is used, which can't install over a CI-signed build.
+    val keystoreFile = System.getenv("STORM_KEYSTORE_FILE")
+    if (keystoreFile != null) {
+        signingConfigs {
+            create("storm") {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("STORM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("STORM_KEY_ALIAS") ?: "storm"
+                keyPassword = System.getenv("STORM_KEYSTORE_PASSWORD")
+            }
         }
     }
+    val stormSigning = signingConfigs.findByName("storm")
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("storm") }
+        debug { stormSigning?.let { signingConfig = it } }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("storm")
+            stormSigning?.let { signingConfig = it }
         }
     }
 

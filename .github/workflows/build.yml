@@ -19,9 +19,23 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: Check signing secrets
+        env:
+          KS: ${{ secrets.STORM_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.STORM_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then
+            echo "::error::Missing repository secrets STORM_KEYSTORE_BASE64 and STORM_KEYSTORE_PASSWORD. Add them in Settings > Secrets and variables > Actions. Refusing to build with a throwaway key."
+            exit 1
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/storm.keystore"
+          echo "STORM_KEYSTORE_FILE=$RUNNER_TEMP/storm.keystore" >> "$GITHUB_ENV"
       - name: Core tests
         run: ./gradlew :core:test
       - name: Build debug APK
+        env:
+          STORM_KEYSTORE_PASSWORD: ${{ secrets.STORM_KEYSTORE_PASSWORD }}
+          STORM_KEY_ALIAS: ${{ secrets.STORM_KEY_ALIAS }}
         run: ./gradlew :app:assembleDebug -PversionCode=${{ github.run_number }}
       - name: Name the APK
         run: cp app/build/outputs/apk/debug/*.apk storm-debug.apk
