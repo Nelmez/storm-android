@@ -46,9 +46,8 @@ the optional token field only helps with GitHub rate limits or if the repo is ma
 
 ## Signing key
 
-The key is **not** in the repo. Create three repository secrets (Settings > Secrets and variables > Actions):
-`STORM_KEYSTORE_BASE64` (the keystore, base64), `STORM_KEYSTORE_PASSWORD` and `STORM_KEY_ALIAS` (`storm`).
-The build fails on purpose if they are missing. Keep a backup of the keystore: if it is lost, the next key
+The key is **not** in the repo. Create one repository secret `STORM_SIGNING` (Settings > Secrets and variables > Actions)
+containing `<password>:<keystore as base64>` on a single line. The build fails on purpose if they are missing. Keep a backup of the keystore: if it is lost, the next key
 can't install over the old one and you must uninstall the app once. (An earlier key that was committed to this
 repo's history is burned; never reuse it.)
 
