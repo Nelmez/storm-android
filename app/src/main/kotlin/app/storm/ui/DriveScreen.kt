@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.storm.core.Collections
 import app.storm.core.DriveFile
@@ -49,6 +51,11 @@ import kotlinx.coroutines.launch
 /** Folder paths look like "/school/notes"; the root is "/". */
 private fun parentOf(path: String) = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" }
 private fun join(parent: String, name: String) = if (parent == "/") "/$name" else "$parent/$name"
+
+private fun iconFor(name: String): ImageVector = when (name.substringAfterLast('.', "").lowercase()) {
+    "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> StormIcons.Image
+    else -> StormIcons.File
+}
 
 @Composable
 fun DriveScreen(modifier: Modifier, toast: (String) -> Unit) {
@@ -77,43 +84,58 @@ fun DriveScreen(modifier: Modifier, toast: (String) -> Unit) {
         .toSet()
     val subfolders = allPaths.filter { it != "/" && parentOf(it) == path }.sortedBy { it.lowercase() }
     val here = files.filter { (it.folderPath.trimEnd('/').ifEmpty { "/" }) == path }.sortedBy { it.name.lowercase() }
+    val summary = "${subfolders.size} folder(s) · ${here.size} file(s)"
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
-            item { ScreenTitle("Drive") }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 170.dp)) {
+            item { ScreenHeader("Drive", summary) }
             item { Breadcrumbs(path) { path = it } }
-            if (subfolders.isEmpty() && here.isEmpty()) item { EmptyHint("This folder is empty. Upload with the arrow button or share a file to Storm from any app.") }
-            items(subfolders, key = { "d$it" }) { p ->
-                ListRow(StormIcons.Folder, p.substringAfterLast('/'), null, onClick = { path = p })
+            if (subfolders.isEmpty() && here.isEmpty()) item {
+                EmptyState(StormIcons.Folder, "This folder is empty", "Upload with the arrow button, or share a file to Storm from any app.")
             }
-            items(here, key = { it.id }) { f ->
-                val status = when {
-                    f.id in pending -> "Waiting to upload"
-                    c.drive.isAvailableOffline(f) -> "On this phone" + (f.size?.let { " · ${humanSize(it)}" } ?: "")
-                    else -> f.size?.let { humanSize(it) }
+            if (subfolders.isNotEmpty()) item {
+                Spacer(Modifier.padding(top = 8.dp))
+                GroupCard {
+                    subfolders.forEachIndexed { i, p ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        ListRow(StormIcons.Folder, p.substringAfterLast('/'), null, onClick = { path = p })
+                    }
                 }
-                ListRow(
-                    StormIcons.File, f.name, status,
-                    busy = opening == f.id,
-                    onClick = {
-                        opening = f.id
-                        scope.launch {
-                            runCatching {
-                                val local = c.drive.localCopy(f)
-                                context.startActivity(c.drive.viewIntent(local, f.name))
-                            }.onFailure {
-                                toast(if (it is ActivityNotFoundException) "No app on this phone opens ${f.name}" else "Couldn't open: ${it.message}")
-                            }
-                            opening = null
+            }
+            if (here.isNotEmpty()) item {
+                Spacer(Modifier.padding(top = 12.dp))
+                GroupCard {
+                    here.forEachIndexed { i, f ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        val status = when {
+                            f.id in pending -> "Waiting to upload"
+                            c.drive.isAvailableOffline(f) -> listOfNotNull("On this phone", f.size?.let { humanSize(it) }).joinToString(" · ")
+                            else -> listOfNotNull("In the cloud", f.size?.let { humanSize(it) }).joinToString(" · ")
                         }
-                    },
-                    onDelete = { confirmDelete = f },
-                )
+                        ListRow(
+                            iconFor(f.name), f.name, status,
+                            busy = opening == f.id,
+                            onClick = {
+                                opening = f.id
+                                scope.launch {
+                                    runCatching {
+                                        val local = c.drive.localCopy(f)
+                                        context.startActivity(c.drive.viewIntent(local, f.name))
+                                    }.onFailure {
+                                        toast(if (it is ActivityNotFoundException) "No app on this phone opens ${f.name}" else "Couldn't open: ${it.message}")
+                                    }
+                                    opening = null
+                                }
+                            },
+                            onDelete = { confirmDelete = f },
+                        )
+                    }
+                }
             }
         }
         Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SmallFloatingActionButton(onClick = { newFolder = true }) { Icon(StormIcons.NewFolder, "New folder") }
-            FloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(StormIcons.Upload, "Upload files") }
+            ExtendedFloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) }, icon = { Icon(StormIcons.Upload, null) }, text = { Text("Upload") })
         }
     }
 
@@ -157,7 +179,7 @@ private fun Breadcrumbs(path: String, onNavigate: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { onNavigate("/") }) { Text("Drive") }
         parts.forEachIndexed { i, name ->
-            Text("/", color = MaterialTheme.colorScheme.outline)
+            Icon(StormIcons.Right, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
             TextButton(onClick = { onNavigate("/" + parts.take(i + 1).joinToString("/")) }) { Text(name) }
         }
     }
@@ -165,22 +187,23 @@ private fun Breadcrumbs(path: String, onNavigate: (String) -> Unit) {
 
 @Composable
 private fun ListRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String?,
     busy: Boolean = false,
     onClick: () -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        else Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (busy) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+        else IconBadge(icon)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (onDelete != null) IconButton(onClick = onDelete) { Icon(StormIcons.Delete, "Delete", tint = MaterialTheme.colorScheme.outline) }
+        else Spacer(Modifier.width(12.dp))
     }
 }
 

@@ -1,10 +1,12 @@
 package app.storm.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,19 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
 import app.storm.core.Collections
@@ -57,9 +62,14 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
-/** Week agenda: Monday to Sunday, with arrows to move between weeks. */
+private val monthFormat = DateTimeFormatter.ofPattern("LLLL yyyy")
+
+/** Week strip on top, the selected day's events below. */
 @Composable
 fun CalendarScreen(modifier: Modifier) {
     val c = container()
@@ -67,68 +77,77 @@ fun CalendarScreen(modifier: Modifier) {
     val projects by c.repo.projects.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val zone = ZoneId.systemDefault()
-    var weekStartEpoch by rememberSaveable {
-        mutableStateOf(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toEpochDay())
-    }
-    val weekStart = LocalDate.ofEpochDay(weekStartEpoch)
+    val today = LocalDate.now()
+    var selectedEpoch by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    val selected = LocalDate.ofEpochDay(selectedEpoch)
+    val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     var editing by remember { mutableStateOf<Occurrence?>(null) }
-    var addingOn by remember { mutableStateOf<LocalDate?>(null) }
+    var adding by remember { mutableStateOf(false) }
 
-    val occurrences = remember(events, weekStartEpoch) {
+    val weekOccurrences = remember(events, weekStart) {
         Recurrence.expand(events, weekStart.atStartOfDay(zone).toInstant(), weekStart.plusDays(7).atStartOfDay(zone).toInstant().minusMillis(1), zone)
     }
+    fun on(day: LocalDate): List<Occurrence> {
+        val start = day.atStartOfDay(zone).toInstant()
+        val end = day.plusDays(1).atStartOfDay(zone).toInstant()
+        return weekOccurrences.filter { it.start < end && it.end >= start }
+    }
     val colorByProject = projects.associate { it.id to parseHex(it.color) }
+    val dayEvents = on(selected)
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        ScreenTitle("Calendar", "${weekStart.format(dayFormat)} – ${weekStart.plusDays(6).format(dayFormat)}")
+                ScreenHeader(selected.format(monthFormat).replaceFirstChar { it.uppercase() }, "Week of ${weekStart.format(dayFormat)}") {
+                    IconButton(onClick = { selectedEpoch -= 7 }) { Icon(StormIcons.Left, "Previous week") }
+                    TextButton(onClick = { selectedEpoch = today.toEpochDay() }) { Text("Today") }
+                    IconButton(onClick = { selectedEpoch += 7 }) { Icon(StormIcons.Right, "Next week") }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (i in 0L until 7L) {
+                        val d = weekStart.plusDays(i)
+                        DayCell(d, isSelected = d == selected, isToday = d == today, hasEvents = on(d).isNotEmpty(), modifier = Modifier.weight(1f)) {
+                            selectedEpoch = d.toEpochDay()
+                        }
                     }
-                    IconButton(onClick = { weekStartEpoch -= 7 }) { Icon(StormIcons.Left, "Previous week") }
-                    TextButton(onClick = {
-                        weekStartEpoch = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toEpochDay()
-                    }) { Text("Today") }
-                    IconButton(onClick = { weekStartEpoch += 7 }) { Icon(StormIcons.Right, "Next week") }
                 }
             }
-            for (offset in 0L until 7L) {
-                val day = weekStart.plusDays(offset)
-                val dayStart = day.atStartOfDay(zone).toInstant()
-                val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
-                val onDay = occurrences.filter { it.start < dayEnd && it.end >= dayStart }
-                item(key = "h$offset") {
-                    Text(
-                        day.format(dayHeaderFormat) + if (day == LocalDate.now()) " · Today" else "",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (day == LocalDate.now()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().clickable { addingOn = day }.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
-                    )
+            item {
+                val label = when (selected) {
+                    today -> "Today"
+                    today.plusDays(1) -> "Tomorrow"
+                    else -> selected.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
                 }
-                items(onDay, key = { "$offset-${it.key}" }) { occ ->
-                    EventRow(occ, colorByProject[occ.event.project], zone) { editing = occ }
-                }
+                SectionLabel("$label · ${selected.format(dayFormat)}")
+            }
+            if (dayEvents.isEmpty()) item {
+                EmptyState(StormIcons.Calendar, "Nothing planned", "Tap New event to add something on this day.")
+            }
+            items(dayEvents, key = { it.key }) { occ ->
+                EventCard(occ, colorByProject[occ.event.project], zone) { editing = occ }
             }
         }
-        FloatingActionButton(onClick = { addingOn = LocalDate.now() }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(StormIcons.Add, contentDescription = "Add event")
-        }
+        ExtendedFloatingActionButton(
+            onClick = { adding = true },
+            icon = { Icon(StormIcons.Add, null) },
+            text = { Text("New event") },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
     }
 
-    val day = addingOn
-    if (day != null || editing != null) {
-        EventDialog(
-            occurrence = editing,
-            defaultDay = day ?: LocalDate.now(),
-            onDismiss = { addingOn = null; editing = null },
+    if (adding || editing != null) {
+        EventForm(
+            occurrence = editing, defaultDay = selected,
+            onClose = { adding = false; editing = null },
             onSave = { fields ->
                 val target = editing
                 scope.launch {
                     if (target == null) c.repo.create(Collections.EVENTS, fields + jsonOf("timezone" to zone.id, "exceptions" to emptyList<String>()))
                     else c.repo.update(Collections.EVENTS, target.event.id, fields)
                 }
-                addingOn = null; editing = null
+                adding = false; editing = null
             },
             onSkipDay = editing?.takeIf { it.event.recurrence?.frequency.let { f -> f != null && f != Frequency.none } }?.let { occ ->
                 {
@@ -143,28 +162,64 @@ fun CalendarScreen(modifier: Modifier) {
 }
 
 @Composable
-private fun EventRow(occ: Occurrence, color: Color?, zone: ZoneId, onClick: () -> Unit) {
+private fun DayCell(day: LocalDate, isSelected: Boolean, isToday: Boolean, hasEvents: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.padding(horizontal = 2.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
+            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1,
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier.size(40.dp)
+                .background(if (isSelected) colors.primary else Color.Transparent, CircleShape)
+                .then(if (isToday && !isSelected) Modifier.border(1.5.dp, colors.primary, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                day.dayOfMonth.toString(), style = MaterialTheme.typography.titleSmall,
+                color = if (isSelected) colors.onPrimary else colors.onSurface, textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.size(5.dp).background(if (hasEvents) colors.secondary else Color.Transparent, CircleShape))
+    }
+}
+
+@Composable
+private fun EventCard(occ: Occurrence, color: Color?, zone: ZoneId, onClick: () -> Unit) {
     val e = occ.event
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp), color = colors.surfaceContainer,
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(color ?: MaterialTheme.colorScheme.primary))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(e.title, style = MaterialTheme.typography.bodyLarge)
-            val time = if (e.allDay) "All day" else "${occ.start.atZone(zone).toLocalTime().format(timeFormat)} – ${occ.end.atZone(zone).toLocalTime().format(timeFormat)}"
-            val repeat = e.recurrence?.frequency?.takeIf { it != Frequency.none }?.let { " · repeats ${it.name}" } ?: ""
-            Text(time + repeat, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.height(IntrinsicSize.Min).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(6.dp).fillMaxHeight().background(color ?: colors.primary))
+            Column(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp).weight(1f)) {
+                Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                val time = if (e.allDay) "All day"
+                else "${occ.start.atZone(zone).toLocalTime().format(timeFormat)} – ${occ.end.atZone(zone).toLocalTime().format(timeFormat)}"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(StormIcons.Clock, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (e.recurrence?.frequency?.let { it != Frequency.none } == true) {
+                        Spacer(Modifier.width(10.dp))
+                        Icon(StormIcons.Repeat, "Repeats", Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun EventDialog(
+private fun EventForm(
     occurrence: Occurrence?,
     defaultDay: LocalDate,
-    onDismiss: () -> Unit,
+    onClose: () -> Unit,
     onSave: (JsonObject) -> Unit,
     onSkipDay: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -172,7 +227,7 @@ private fun EventDialog(
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val initial: CalendarEvent? = occurrence?.event
-    // Editing changes the series, so the dialog shows the series' first start, not the tapped occurrence.
+    // Editing changes the series, so the form shows the series' first start, not the tapped occurrence.
     val start0 = initial?.start?.atZone(zone)?.toLocalDateTime() ?: defaultDay.atTime(9, 0)
     val end0 = initial?.end?.atZone(zone)?.toLocalDateTime() ?: defaultDay.atTime(10, 0)
 
@@ -187,72 +242,81 @@ private fun EventDialog(
     var until by remember { mutableStateOf(initial?.recurrence?.endDate?.atZone(zone)?.toLocalDate()) }
     var reminders by remember { mutableStateOf(initial?.reminders?.toSet() ?: emptySet()) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New event" else "Edit event") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(description, { description = it }, label = { Text("Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("All day", Modifier.weight(1f)); Switch(allDay, { allDay = it })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickDate(context, date) { d -> if (endDate.isBefore(d) || endDate == date) endDate = d; date = d } }) { Text(date.format(dayFormat)) }
-                    if (!allDay) OutlinedButton(onClick = { pickTime(context, startTime) { startTime = it } }) { Text(startTime.format(timeFormat)) }
-                }
-                Text("Ends", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickDate(context, endDate) { endDate = it } }) { Text(endDate.format(dayFormat)) }
-                    if (!allDay) OutlinedButton(onClick = { pickTime(context, endTime) { endTime = it } }) { Text(endTime.format(timeFormat)) }
-                }
-                Text("Repeats", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Frequency.entries.forEach { f ->
-                        FilterChip(selected = frequency == f, onClick = { frequency = f },
-                            label = { Text(if (f == Frequency.none) "Never" else f.name.replaceFirstChar { it.uppercase() }) })
-                    }
-                }
-                if (frequency != Frequency.none) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickDate(context, until ?: date.plusMonths(3)) { until = it } }) {
-                        Text(until?.let { "Until ${it.format(dayFormat)}" } ?: "Forever")
-                    }
-                    if (until != null) TextButton(onClick = { until = null }) { Text("Forever") }
-                }
-                Text("Remind me", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(10, 30, 60, 1440).forEach { m ->
-                        FilterChip(selected = m in reminders, onClick = { reminders = if (m in reminders) reminders - m else reminders + m },
-                            label = { Text(if (m == 1440) "1 day" else if (m == 60) "1 h" else "$m min") })
-                    }
-                }
-                Text("Reminders sync with the Mac; phone notifications come in the next version.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (onSkipDay != null) TextButton(onClick = onSkipDay) { Text("Skip only this day") }
-                if (onDelete != null) TextButton(onClick = onDelete) {
-                    Text(if (onSkipDay != null) "Delete every occurrence" else "Delete event", color = MaterialTheme.colorScheme.error)
+    val start = if (allDay) date.atStartOfDay() else LocalDateTime.of(date, startTime)
+    val end = if (allDay) endDate.atTime(LocalTime.of(23, 59, 59)) else LocalDateTime.of(endDate, endTime)
+
+    FormScreen(
+        title = if (initial == null) "New event" else "Edit event",
+        saveEnabled = title.isNotBlank() && !end.isBefore(start),
+        onClose = onClose,
+        onSave = {
+            val startI = start.atZone(zone).toInstant()
+            val endI = end.atZone(zone).toInstant()
+            val rule = RecurrenceRule(frequency, initial?.recurrence?.interval ?: 1, until?.atTime(23, 59, 59)?.atZone(zone)?.toInstant())
+            // Only changed fields go to the server (SYNC-SPEC.md).
+            val fields = buildMap<String, Any?> {
+                if (initial == null || title.trim() != initial.title) put("title", title.trim())
+                if (initial == null || description != initial.description) put("description", description)
+                if (initial == null || startI != initial.start) put("start", startI)
+                if (initial == null || endI != initial.end) put("end", endI)
+                if (initial == null || allDay != initial.allDay) put("allDay", allDay)
+                if (initial == null || rule != (initial.recurrence ?: RecurrenceRule())) put("recurrence", rule.toJson())
+                if (initial == null || reminders != initial.reminders.toSet()) put("reminders", reminders.sorted().ifEmpty { null })
+            }
+            onSave(jsonOf(*fields.toList().toTypedArray()))
+        },
+    ) {
+        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+        FormRow(StormIcons.Clock, "When") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("All day", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(allDay, { allDay = it })
+            }
+            Text("Starts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickDate(context, date) { d -> if (!endDate.isAfter(date) || endDate.isBefore(d)) endDate = d; date = d } }) { Text(date.format(dayFormat)) }
+                if (!allDay) OutlinedButton(onClick = { pickTime(context, startTime) { startTime = it } }) { Text(startTime.format(timeFormat)) }
+            }
+            Text("Ends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickDate(context, endDate) { endDate = it } }) { Text(endDate.format(dayFormat)) }
+                if (!allDay) OutlinedButton(onClick = { pickTime(context, endTime) { endTime = it } }) { Text(endTime.format(timeFormat)) }
+            }
+        }
+
+        FormRow(StormIcons.Repeat, "Repeats") {
+            Chips {
+                Frequency.entries.forEach { f ->
+                    FilterChip(selected = frequency == f, onClick = { frequency = f },
+                        label = { Text(if (f == Frequency.none) "Never" else f.name.replaceFirstChar { it.uppercase() }) })
                 }
             }
-        },
-        confirmButton = {
-            val start = if (allDay) date.atStartOfDay() else LocalDateTime.of(date, startTime)
-            val end = if (allDay) endDate.atTime(LocalTime.of(23, 59, 59)) else LocalDateTime.of(endDate, endTime)
-            TextButton(enabled = title.isNotBlank() && !end.isBefore(start), onClick = {
-                val startI = start.atZone(zone).toInstant()
-                val endI = end.atZone(zone).toInstant()
-                val rule = RecurrenceRule(frequency, initial?.recurrence?.interval ?: 1, until?.atTime(23, 59, 59)?.atZone(zone)?.toInstant())
-                val fields = buildMap<String, Any?> {
-                    if (initial == null || title.trim() != initial.title) put("title", title.trim())
-                    if (initial == null || description != initial.description) put("description", description)
-                    if (initial == null || startI != initial.start) put("start", startI)
-                    if (initial == null || endI != initial.end) put("end", endI)
-                    if (initial == null || allDay != initial.allDay) put("allDay", allDay)
-                    if (initial == null || rule != (initial.recurrence ?: RecurrenceRule())) put("recurrence", rule.toJson())
-                    if (initial == null || reminders != initial.reminders.toSet()) put("reminders", reminders.sorted().ifEmpty { null })
+            if (frequency != Frequency.none) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickDate(context, until ?: date.plusMonths(3)) { until = it } }) {
+                    Text(until?.let { "Until ${it.format(dayFormat)}" } ?: "Forever")
                 }
-                onSave(jsonOf(*fields.toList().toTypedArray()))
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+                if (until != null) TextButton(onClick = { until = null }) { Text("Forever") }
+            }
+        }
+
+        FormRow(StormIcons.Bell, "Remind me") {
+            Chips {
+                listOf(10 to "10 min", 30 to "30 min", 60 to "1 hour", 1440 to "1 day").forEach { (m, label) ->
+                    FilterChip(selected = m in reminders, onClick = { reminders = if (m in reminders) reminders - m else reminders + m }, label = { Text(label) })
+                }
+            }
+            Text("Reminders sync with the Mac. Phone notifications come in a later version.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        FormRow(StormIcons.Notes, "Description") {
+            OutlinedTextField(description, { description = it }, minLines = 3, placeholder = { Text("Add details") }, modifier = Modifier.fillMaxWidth())
+        }
+
+        if (onSkipDay != null) TextButton(onClick = onSkipDay) { Text("Skip only this day") }
+        if (onDelete != null) TextButton(onClick = onDelete) {
+            Text(if (onSkipDay != null) "Delete every occurrence" else "Delete event", color = MaterialTheme.colorScheme.error)
+        }
+    }
 }

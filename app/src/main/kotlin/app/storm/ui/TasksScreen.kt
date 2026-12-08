@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,7 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.storm.core.Collections
 import app.storm.core.Priority
@@ -61,176 +60,191 @@ fun TasksScreen(modifier: Modifier) {
     val projects by c.repo.projects.collectAsState(initial = emptyList())
     val pending by c.repo.pendingIds.collectAsState(initial = emptySet())
     val scope = rememberCoroutineScope()
+    val zone = ZoneId.systemDefault()
     var editing by remember { mutableStateOf<Task?>(null) }
-    var adding by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
+    var quick by rememberSaveable { mutableStateOf("") }
 
-    val open = tasks.filter { !it.completed }.sortedWith(compareBy<Task>({ it.due == null }, { it.due }, { -it.priority.ordinal }))
+    val today = LocalDate.now()
+    fun day(t: Task): LocalDate? = t.due?.atZone(zone)?.toLocalDate()
+    val open = tasks.filter { !it.completed }
+    val overdue = open.filter { day(it)?.isBefore(today) == true }.sortedBy { it.due }
+    val dueToday = open.filter { day(it) == today }.sortedByDescending { it.priority.ordinal }
+    val upcoming = open.filter { day(it)?.isAfter(today) == true }.sortedBy { it.due }
+    val someday = open.filter { it.due == null }.sortedByDescending { it.priority.ordinal }
     val done = tasks.filter { it.completed }.sortedByDescending { it.due }
     val projectById = projects.associateBy { it.id }
 
-    Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
-            item { ScreenTitle("Tasks", "${open.size} open") }
-            if (open.isEmpty()) item { EmptyHint("Nothing to do. Add a task with +.") }
-            items(open, key = { it.id }) { t ->
-                TaskRow(t, projectById[t.project], t.id in pending,
-                    onToggle = { scope.launch { c.repo.update(Collections.TASKS, t.id, jsonOf("completed" to !t.completed)) } },
-                    onClick = { editing = t })
+    fun toggle(t: Task) = scope.launch { c.repo.update(Collections.TASKS, t.id, jsonOf("completed" to !t.completed)) }
+    fun addQuick() {
+        val title = quick.trim()
+        if (title.isEmpty()) return
+        quick = ""
+        scope.launch { c.repo.create(Collections.TASKS, jsonOf("title" to title, "notes" to "", "completed" to false, "priority" to "medium")) }
+    }
+
+    val summary = when {
+        open.isEmpty() -> "All clear"
+        overdue.isNotEmpty() -> "${open.size} open · ${overdue.size} overdue"
+        else -> "${open.size} open"
+    }
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { ScreenHeader("Tasks", summary) }
+        item {
+            OutlinedTextField(
+                value = quick, onValueChange = { quick = it },
+                placeholder = { Text("Add a task") }, singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { addQuick() }),
+                trailingIcon = { IconButton(onClick = { addQuick() }, enabled = quick.isNotBlank()) { Icon(StormIcons.Add, "Add") } },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+        if (tasks.isEmpty()) item {
+            EmptyState(StormIcons.Check, "Nothing to do", "Type above to add your first task. It saves on the phone and syncs to your Mac.")
+        }
+
+        fun section(label: String, list: List<Task>, labelColor: Color? = null) {
+            if (list.isEmpty()) return
+            item(key = "s-$label") { SectionLabel(label, labelColor ?: MaterialTheme.colorScheme.onSurfaceVariant) }
+            item(key = "c-$label") {
+                GroupCard {
+                    list.forEachIndexed { i, t ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 60.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        TaskRow(t, projectById[t.project], t.id in pending, today, zone, onToggle = { toggle(t) }, onClick = { editing = t })
+                    }
+                }
             }
-            if (done.isNotEmpty()) item {
-                TextButton(onClick = { showDone = !showDone }, modifier = Modifier.padding(horizontal = 8.dp)) {
+        }
+        section("Overdue", overdue, MaterialTheme.colorScheme.error)
+        section("Today", dueToday)
+        section("Upcoming", upcoming)
+        section("No date", someday)
+
+        if (done.isNotEmpty()) {
+            item(key = "toggle-done") {
+                TextButton(onClick = { showDone = !showDone }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text(if (showDone) "Hide completed (${done.size})" else "Show completed (${done.size})")
                 }
             }
-            if (showDone) items(done, key = { it.id }) { t ->
-                TaskRow(t, projectById[t.project], t.id in pending,
-                    onToggle = { scope.launch { c.repo.update(Collections.TASKS, t.id, jsonOf("completed" to !t.completed)) } },
-                    onClick = { editing = t })
+            if (showDone) item(key = "c-done") {
+                GroupCard {
+                    done.forEachIndexed { i, t ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 60.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        TaskRow(t, projectById[t.project], t.id in pending, today, zone, onToggle = { toggle(t) }, onClick = { editing = t })
+                    }
+                }
             }
-        }
-        FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(StormIcons.Add, contentDescription = "Add task")
         }
     }
 
-    if (adding || editing != null) {
-        TaskDialog(
-            initial = editing,
-            projects = projects,
-            onDismiss = { adding = false; editing = null },
-            onSave = { fields ->
-                val target = editing
-                scope.launch {
-                    if (target == null) c.repo.create(Collections.TASKS, fields) else c.repo.update(Collections.TASKS, target.id, fields)
-                }
-                adding = false; editing = null
-            },
-            onDelete = editing?.let { t -> { scope.launch { c.repo.delete(Collections.TASKS, t.id) }; editing = null } },
+    editing?.let { target ->
+        TaskForm(
+            initial = target, projects = projects,
+            onClose = { editing = null },
+            onSave = { fields -> scope.launch { c.repo.update(Collections.TASKS, target.id, fields) }; editing = null },
+            onDelete = { scope.launch { c.repo.delete(Collections.TASKS, target.id) }; editing = null },
         )
     }
 }
 
 @Composable
-private fun TaskRow(task: Task, project: Project?, pending: Boolean, onToggle: () -> Unit, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun TaskRow(task: Task, project: Project?, pending: Boolean, today: LocalDate, zone: ZoneId, onToggle: () -> Unit, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = task.completed, onCheckedChange = { onToggle() })
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
-                task.title,
-                style = MaterialTheme.typography.bodyLarge,
+                task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (task.completed) TextDecoration.LineThrough else null,
+                color = if (task.completed) colors.onSurfaceVariant else colors.onSurface,
             )
-            val sub = buildList {
-                task.due?.let { add(dueLabel(it.atZone(ZoneId.systemDefault()).toLocalDate())) }
-                if (task.priority == Priority.high) add("High priority")
-                project?.let { add(it.name) }
-            }.joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        project?.let { Box(Modifier.size(10.dp).background(parseHex(it.color) ?: Color.Gray, CircleShape)) }
-        if (pending) {
-            Spacer(Modifier.width(8.dp))
-            Icon(StormIcons.Pending, contentDescription = "Waiting to sync", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
-        }
-    }
-}
-
-private fun dueLabel(day: LocalDate): String {
-    val today = LocalDate.now()
-    return when {
-        day == today -> "Today"
-        day == today.plusDays(1) -> "Tomorrow"
-        day.isBefore(today) -> "Overdue · ${day.format(dayFormat)}"
-        else -> day.format(dayFormat)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TaskDialog(
-    initial: Task?,
-    projects: List<Project>,
-    onDismiss: () -> Unit,
-    onSave: (kotlinx.serialization.json.JsonObject) -> Unit,
-    onDelete: (() -> Unit)?,
-) {
-    val context = LocalContext.current
-    var title by remember { mutableStateOf(initial?.title ?: "") }
-    var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    var due by remember { mutableStateOf(initial?.due?.atZone(ZoneId.systemDefault())?.toLocalDate()) }
-    var priority by remember { mutableStateOf(initial?.priority ?: Priority.medium) }
-    var projectId by remember { mutableStateOf(initial?.project) }
-    var projectMenu by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New task" else "Edit task") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickDate(context, due ?: LocalDate.now()) { due = it } }) {
-                        Text(due?.format(dayFormat) ?: "Add due date")
-                    }
-                    if (due != null) TextButton(onClick = { due = null }) { Text("Clear") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Priority.entries.forEach { p ->
-                        FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(p.name.replaceFirstChar { it.uppercase() }) })
-                    }
-                }
-                if (projects.isNotEmpty()) {
-                    ExposedDropdownMenuBox(expanded = projectMenu, onExpandedChange = { projectMenu = it }) {
-                        OutlinedTextField(
-                            value = projects.firstOrNull { it.id == projectId }?.name ?: "No project",
-                            onValueChange = {}, readOnly = true, label = { Text("Project") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(projectMenu) },
-                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                        )
-                        DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
-                            DropdownMenuItem(text = { Text("No project") }, onClick = { projectId = null; projectMenu = false })
-                            projects.forEach { p ->
-                                DropdownMenuItem(text = { Text(p.name) }, onClick = { projectId = p.id; projectMenu = false })
-                            }
+            val due = task.due?.atZone(zone)?.toLocalDate()
+            if (due != null || project != null || task.priority == Priority.high) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (due != null) Text(
+                        dueLabel(due, today), style = MaterialTheme.typography.bodySmall,
+                        color = if (due.isBefore(today) && !task.completed) colors.error else colors.onSurfaceVariant,
+                    )
+                    if (task.priority == Priority.high) Text("High", style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+                    project?.let {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(parseHex(it.color) ?: colors.outline, CircleShape))
+                            Spacer(Modifier.width(5.dp))
+                            Text(it.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete task", color = MaterialTheme.colorScheme.error) }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = {
-                val dueAt = due?.let { Task.dueAtNoon(it) }
-                // Send only what changed (SYNC-SPEC.md), so an edit never overwrites fields changed on the Mac.
-                val fields = buildMap<String, Any?> {
-                    if (initial == null || title.trim() != initial.title) put("title", title.trim())
-                    if (initial == null || notes != initial.notes) put("notes", notes)
-                    if (initial == null || due != initial.due?.atZone(ZoneId.systemDefault())?.toLocalDate()) put("due", dueAt ?: "")
-                    if (initial == null || priority != initial.priority) put("priority", priority.name)
-                    if (initial == null || projectId != initial.project) put("project", projectId ?: "")
-                    if (initial == null) put("completed", false)
-                }
-                onSave(jsonOf(*fields.toList().toTypedArray()))
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (pending) Icon(StormIcons.Pending, "Waiting to sync", Modifier.size(16.dp), tint = colors.outline)
     }
 }
 
+private fun dueLabel(day: LocalDate, today: LocalDate): String = when {
+    day == today -> "Today"
+    day == today.plusDays(1) -> "Tomorrow"
+    day == today.minusDays(1) -> "Yesterday"
+    else -> day.format(dayFormat)
+}
+
 @Composable
-fun EmptyHint(text: String) {
-    Text(text, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TaskForm(
+    initial: Task,
+    projects: List<Project>,
+    onClose: () -> Unit,
+    onSave: (kotlinx.serialization.json.JsonObject) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    var title by remember { mutableStateOf(initial.title) }
+    var notes by remember { mutableStateOf(initial.notes) }
+    var due by remember { mutableStateOf(initial.due?.atZone(zone)?.toLocalDate()) }
+    var priority by remember { mutableStateOf(initial.priority) }
+    var projectId by remember { mutableStateOf(initial.project) }
+
+    FormScreen(
+        title = "Edit task", saveEnabled = title.isNotBlank(), onClose = onClose,
+        onSave = {
+            // Send only what changed (SYNC-SPEC.md), so an edit never overwrites fields changed on the Mac.
+            val fields = buildMap<String, Any?> {
+                if (title.trim() != initial.title) put("title", title.trim())
+                if (notes != initial.notes) put("notes", notes)
+                if (due != initial.due?.atZone(zone)?.toLocalDate()) put("due", due?.let { Task.dueAtNoon(it) } ?: "")
+                if (priority != initial.priority) put("priority", priority.name)
+                if (projectId != initial.project) put("project", projectId ?: "")
+            }
+            onSave(jsonOf(*fields.toList().toTypedArray()))
+        },
+    ) {
+        OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+        FormRow(StormIcons.Notes, "Notes") {
+            OutlinedTextField(notes, { notes = it }, minLines = 3, placeholder = { Text("Add details") }, modifier = Modifier.fillMaxWidth())
+        }
+        FormRow(StormIcons.Calendar, "Due date") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickDate(context, due ?: LocalDate.now()) { due = it } }) { Text(due?.format(dayFormat) ?: "No date") }
+                if (due != null) TextButton(onClick = { due = null }) { Text("Clear") }
+            }
+        }
+        FormRow(StormIcons.Check, "Priority") {
+            Chips {
+                Priority.entries.forEach { p ->
+                    FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(p.name.replaceFirstChar { it.uppercase() }) })
+                }
+            }
+        }
+        if (projects.isNotEmpty()) FormRow(StormIcons.Folder, "Project") {
+            Chips {
+                FilterChip(selected = projectId == null, onClick = { projectId = null }, label = { Text("None") })
+                projects.forEach { p ->
+                    FilterChip(selected = projectId == p.id, onClick = { projectId = p.id }, label = { Text(p.name) })
+                }
+            }
+        }
+        TextButton(onClick = onDelete) { Text("Delete task", color = MaterialTheme.colorScheme.error) }
+    }
 }
