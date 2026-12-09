@@ -211,9 +211,11 @@ private fun HeroCard(open: Int, done: Int, overdue: Int, eventsLeft: Int, events
                 Text(todayHeadline(open, done, eventsLeft, eventsTotal), style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (total > 0) HeroTag("$done of $total tasks done")
-                    if (total > 0 || eventsTotal > 0) HeroTag(if (eventsTotal == 1) "1 event" else "$eventsTotal events")
-                    else HeroTag("No tasks or events")
+                    when {
+                        total > 0 -> HeroTag(if (eventsTotal == 1) "1 event" else "$eventsTotal events")
+                        eventsTotal > 0 -> HeroTag("No tasks due")
+                        else -> HeroTag("No tasks or events")
+                    }
                     if (overdue > 0) HeroTag("$overdue overdue", colors.error)
                 }
             }
