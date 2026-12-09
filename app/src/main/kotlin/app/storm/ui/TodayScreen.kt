@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
+import app.storm.core.Forecast
+import app.storm.core.WeatherHour
 import app.storm.core.Occurrence
 import app.storm.core.Lesson
 import app.storm.core.Project
@@ -42,7 +44,10 @@ fun SyncBadge.color(): Color = when (kind) {
 }
 
 @Composable
-fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit, onTimetable: () -> Unit = onCalendar) {
+fun TodayScreen(
+    bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit, onTimetable: () -> Unit = onCalendar,
+    onSearch: () -> Unit = {}, quickAddRequest: Int = 0, onQuickAddHandled: () -> Unit = {},
+) {
     val c = container()
     val tasks by c.repo.tasksState.collectAsState()
     val events by c.repo.eventsState.collectAsState()
@@ -55,6 +60,13 @@ fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalend
     val account by c.settings.account.collectAsState()
     val taskActions = rememberTaskActions()
     val eventActions = rememberEventActions()
+    val forecast by c.weather.forecast.collectAsState()
+    val weatherPrefs by c.weather.settings.collectAsState()
+
+    // The quick-add widget opens the app straight into the new-task sheet.
+    LaunchedEffect(quickAddRequest) {
+        if (quickAddRequest > 0) { taskActions.add(); onQuickAddHandled() }
+    }
 
     val badge = when {
         account.token == null -> SyncBadge("Not signed in", SyncBadge.Kind.Problem)
@@ -74,6 +86,7 @@ fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalend
             onSettings = onSettings, onCalendar = onCalendar, onTasks = onTasks,
             bottomSpace = bottomSpace,
             subjects = subjects, lessons = lessons, onTimetable = onTimetable,
+            forecast = forecast, placeName = weatherPrefs.place.name, onSearch = onSearch,
         )
         StormFab(
             StormIcons.Add, "New task", onClick = taskActions.add,
@@ -104,6 +117,9 @@ fun TodayContent(
     subjects: List<Subject> = emptyList(),
     lessons: List<Lesson> = emptyList(),
     onTimetable: () -> Unit = onCalendar,
+    forecast: Forecast? = null,
+    placeName: String = "",
+    onSearch: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val today = now.toLocalDate()
@@ -128,10 +144,15 @@ fun TodayContent(
                 greeting(now.hour), eyebrow = today.format(longDayFormat),
                 below = { StatusChip(badge.text, badge.color(), onClick = onSettings) },
             ) {
+                CircleButton(StormIcons.Search, "Search", onSearch)
+                Spacer(Modifier.width(8.dp))
                 CircleButton(StormIcons.Gear, "Settings", onSettings)
             }
         }
         item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, timed.size, onTasks) }
+        if (forecast?.now(nowI) != null) item {
+            WeatherCard(forecast, placeName, nowI, zone, Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp), onClick = onCalendar)
+        }
 
         item { SectionTitle("Next up") { TextLink("Calendar", onCalendar) } }
         item {
@@ -147,7 +168,7 @@ fun TodayContent(
                     }
                 }
             } else {
-                NextUpCard(next, colorByProject[next.event.project] ?: colors.primary, zone, nowI) { onOpenEvent(next) }
+                NextUpCard(next, colorByProject[next.event.project] ?: colors.primary, zone, nowI, forecast.forEvent(next.start, false, zone)) { onOpenEvent(next) }
             }
         }
         val later = upcoming.drop(1)
@@ -155,7 +176,7 @@ fun TodayContent(
             Column(Modifier.padding(top = 10.dp)) {
                 later.take(4).forEach { o ->
                     TimelineEvent(o, colorByProject[o.event.project] ?: colors.primary, o.event.project?.let { projectById[it]?.name }, zone,
-                        isNow = o.start <= nowI, isPast = false) { onOpenEvent(o) }
+                        isNow = o.start <= nowI, isPast = false, weather = forecast.forEvent(o.start, false, zone)) { onOpenEvent(o) }
                 }
             }
         }
@@ -263,7 +284,7 @@ private fun HeroTag(text: String, dot: Color? = null) {
 }
 
 @Composable
-private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.time.Instant, onClick: () -> Unit) {
+private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.time.Instant, weather: WeatherHour?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val start = occ.start.atZone(zone).toLocalTime()
     val end = occ.end.atZone(zone).toLocalTime()
@@ -290,6 +311,10 @@ private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.ti
                 Spacer(Modifier.height(2.dp))
                 Text(occ.event.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${start.format(timeFormat)} – ${end.format(timeFormat)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (weather != null) {
+                WeatherTag(weather)
+                Spacer(Modifier.width(4.dp))
             }
             Icon(StormIcons.Right, null, tint = colors.onSurfaceVariant)
         }

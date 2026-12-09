@@ -68,6 +68,8 @@ enum class Tab(val label: String, val icon: ImageVector) {
 class MainActivity : ComponentActivity() {
     private val sharedUri = mutableStateOf<Uri?>(null)
     private val openTab = mutableStateOf<Tab?>(null)
+    private val quickAdd = mutableStateOf(0)
+    private val openSearch = mutableStateOf(false)
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +98,11 @@ class MainActivity : ComponentActivity() {
                     val style = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
-                StormRoot(container, sharedUri.value, { sharedUri.value = null }, openTab.value, { openTab.value = null })
+                StormRoot(
+                    container, sharedUri.value, { sharedUri.value = null }, openTab.value, { openTab.value = null },
+                    quickAddRequest = quickAdd.value, onQuickAddHandled = { quickAdd.value = 0 },
+                    searchRequest = openSearch.value, onSearchHandled = { openSearch.value = false },
+                )
             }
         }
     }
@@ -107,14 +113,22 @@ class MainActivity : ComponentActivity() {
         handleOpenTab(intent)
     }
 
-    /** Tapping a reminder opens the matching tab. */
+    /** Tapping a reminder or a widget opens the matching tab, the new-task sheet or search. */
     private fun handleOpenTab(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_ACTION)) {
+            ACTION_QUICK_ADD -> quickAdd.value += 1
+            ACTION_SEARCH -> openSearch.value = true
+        }
+        intent?.removeExtra(EXTRA_ACTION)
         val name = intent?.getStringExtra(EXTRA_TAB) ?: return
         openTab.value = Tab.entries.firstOrNull { it.name == name }
     }
 
     companion object {
         const val EXTRA_TAB = "app.storm.TAB"
+        const val EXTRA_ACTION = "app.storm.ACTION"
+        const val ACTION_QUICK_ADD = "quick_add"
+        const val ACTION_SEARCH = "search"
     }
 
     private fun handleShare(intent: Intent?) {
@@ -152,19 +166,37 @@ fun StormRoot(
     onShareHandled: () -> Unit,
     openTab: Tab? = null,
     onOpenTabHandled: () -> Unit = {},
+    quickAddRequest: Int = 0,
+    onQuickAddHandled: () -> Unit = {},
+    searchRequest: Boolean = false,
+    onSearchHandled: () -> Unit = {},
 ) {
     val account by container.settings.account.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     var calendarMode by rememberSaveable { mutableStateOf(CalendarMode.Calendar) }
     var settingsOpen by rememberSaveable { mutableStateOf(account.token == null) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(openTab) {
         val target = openTab ?: return@LaunchedEffect
         settingsOpen = false
+        searchOpen = false
         tab = target
         onOpenTabHandled()
+    }
+    LaunchedEffect(searchRequest) {
+        if (!searchRequest) return@LaunchedEffect
+        settingsOpen = false
+        searchOpen = true
+        onSearchHandled()
+    }
+    LaunchedEffect(quickAddRequest) {
+        if (quickAddRequest == 0) return@LaunchedEffect
+        settingsOpen = false
+        searchOpen = false
+        tab = Tab.Today
     }
 
     // A file shared from another app lands in the drive's top folder.
@@ -189,7 +221,8 @@ fun StormRoot(
     }
 
     BackHandler(settingsOpen) { settingsOpen = false }
-    BackHandler(!settingsOpen && tab != Tab.Today) { tab = Tab.Today }
+    BackHandler(searchOpen && !settingsOpen) { searchOpen = false }
+    BackHandler(!settingsOpen && !searchOpen && tab != Tab.Today) { tab = Tab.Today }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomSpace = navInset + NavBarHeight + NavBarGap + 88.dp
@@ -199,7 +232,7 @@ fun StormRoot(
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // All four tabs stay composed once loaded (they're built in the background right after launch), so
         // switching only fades one in instead of building a whole screen. Hidden tabs aren't drawn or touchable.
-        val screen: Tab? = if (settingsOpen) null else tab
+        val screen: Tab? = if (settingsOpen || searchOpen) null else tab
         var loaded by remember { mutableStateOf(setOf(tab)) }
         LaunchedEffect(tab) { loaded = loaded + tab }
         LaunchedEffect(Unit) {
@@ -228,13 +261,26 @@ fun StormRoot(
                             when (t) {
                                 Tab.Today -> TodayScreen(bottomSpace, fabBottom, onSettings = { settingsOpen = true },
                                     onCalendar = { calendarMode = CalendarMode.Calendar; tab = Tab.Calendar }, onTasks = { tab = Tab.Tasks },
-                                    onTimetable = { calendarMode = CalendarMode.Timetable; tab = Tab.Calendar })
+                                    onTimetable = { calendarMode = CalendarMode.Timetable; tab = Tab.Calendar },
+                                    onSearch = { searchOpen = true },
+                                    quickAddRequest = quickAddRequest, onQuickAddHandled = onQuickAddHandled)
                                 Tab.Tasks -> TasksScreen(bottomSpace, fabBottom)
                                 Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom, calendarMode) { calendarMode = it }
                                 Tab.Drive -> DriveScreen(bottomSpace, fabBottom, toast)
                             }
                         }
                     }
+                }
+            }
+            // Search rises over the tabs (Material shared-axis Y).
+            AnimatedVisibility(
+                visible = searchOpen && !settingsOpen,
+                enter = slideInVertically(motionSpring()) { it / 8 } + fadeIn(tween(200, 30)),
+                exit = slideOutVertically(motionSpring()) { it / 8 } + fadeOut(tween(110)),
+                modifier = Modifier.zIndex(1.5f),
+            ) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    SearchScreen(bottomSpace = navInset + 32.dp, onBack = { searchOpen = false })
                 }
             }
             // Settings slides over the tabs from the side (Material shared-axis X).
@@ -250,7 +296,7 @@ fun StormRoot(
             }
         }
         AnimatedVisibility(
-            visible = !settingsOpen,
+            visible = !settingsOpen && !searchOpen,
             enter = slideInVertically(motionSpring()) { it } + fadeIn(),
             exit = slideOutVertically(tween(160)) { it } + fadeOut(tween(120)),
             modifier = Modifier.align(Alignment.BottomCenter),

@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
+import app.storm.core.Forecast
+import app.storm.core.WeatherHour
 import app.storm.core.Collections
 import app.storm.core.Frequency
 import app.storm.core.Occurrence
@@ -74,6 +76,7 @@ private fun EventsCalendarScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (Calend
     var selectedEpoch by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     val selected = LocalDate.ofEpochDay(selectedEpoch)
     val events2 = rememberEventActions()
+    val forecast by c.weather.forecast.collectAsState()
 
     Box(Modifier.fillMaxSize()) {
         CalendarContent(
@@ -82,6 +85,7 @@ private fun EventsCalendarScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (Calend
             onOpen = { events2.editing = it },
             bottomSpace = bottomSpace,
             onMode = onMode,
+            forecast = forecast,
         )
         StormFab(
             StormIcons.Add, "New event", onClick = { events2.addingOn = selected },
@@ -142,6 +146,7 @@ fun CalendarContent(
     onOpen: (Occurrence) -> Unit,
     bottomSpace: Dp,
     onMode: ((CalendarMode) -> Unit)? = null,
+    forecast: Forecast? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -187,6 +192,10 @@ fun CalendarContent(
                 else -> selected.dayOfWeek.getDisplayName(JTextStyle.FULL, Locale.getDefault())
             }
             SectionTitle(label, count = dayEvents.size.takeIf { it > 0 }) {
+                forecast.forDay(selected)?.let {
+                    WeatherDayTag(it)
+                    Text("  ·  ", style = MaterialTheme.typography.bodyMedium, color = colors.outline)
+                }
                 Text(selected.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
@@ -225,7 +234,8 @@ fun CalendarContent(
             }
             item(key = occ.key) {
                 TimelineEvent(occ, colorByProject[occ.event.project] ?: colors.primary, occ.event.project?.let { projectName[it] }, zone,
-                    isNow = showNow && occ.start <= nowInstant && occ.end > nowInstant, isPast = occ.end < nowInstant) { onOpen(occ) }
+                    isNow = showNow && occ.start <= nowInstant && occ.end > nowInstant, isPast = occ.end < nowInstant,
+                    weather = forecast.forEvent(occ.start, false, zone)) { onOpen(occ) }
             }
         }
         if (showNow && !nowShown && timed.isNotEmpty()) item(key = "now") { NowLine(now.toLocalTime()) }
@@ -273,7 +283,7 @@ private fun NowLine(time: LocalTime) {
 }
 
 @Composable
-fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId, isNow: Boolean, isPast: Boolean, onClick: () -> Unit) {
+fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId, isNow: Boolean, isPast: Boolean, weather: WeatherHour? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val start = occ.start.atZone(zone).toLocalTime()
     val end = occ.end.atZone(zone).toLocalTime()
@@ -320,6 +330,7 @@ fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId,
                         }
                     }
                 }
+                if (weather != null && !isPast) WeatherTag(weather, Modifier.padding(top = 12.dp, end = 14.dp))
             }
         }
     }
