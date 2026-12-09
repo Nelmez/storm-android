@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -255,7 +256,7 @@ private fun DayCell(day: LocalDate, isSelected: Boolean, isToday: Boolean, dots:
 private fun NowLine(time: LocalTime) {
     val red = MaterialTheme.colorScheme.error
     Row(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = ScreenPadding, top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(time.format(timeFormat), style = MaterialTheme.typography.labelMedium, color = red, modifier = Modifier.width(56.dp))
+        Text(time.format(timeFormat), style = MaterialTheme.typography.labelMedium, color = red, maxLines = 1, softWrap = false, modifier = Modifier.width(TimeColumn))
         Box(Modifier.size(9.dp).background(red, CircleShape))
         Box(Modifier.weight(1f).height(2.dp).background(red.copy(alpha = 0.7f)))
     }
@@ -267,9 +268,9 @@ fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId,
     val start = occ.start.atZone(zone).toLocalTime()
     val end = occ.end.atZone(zone).toLocalTime()
     Row(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = ScreenPadding, bottom = 10.dp)) {
-        Column(Modifier.width(56.dp).padding(top = 14.dp)) {
-            Text(start.format(timeFormat), style = MaterialTheme.typography.titleSmall, color = if (isPast) colors.onSurfaceVariant else colors.onSurface)
-            Text(end.format(timeFormat), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Column(Modifier.width(TimeColumn).padding(top = 14.dp, end = 6.dp)) {
+            Text(start.format(timeFormat), style = MaterialTheme.typography.titleSmall, color = if (isPast) colors.onSurfaceVariant else colors.onSurface, maxLines = 1, softWrap = false)
+            Text(end.format(timeFormat), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
         StormCard(
             Modifier.weight(1f), onClick = onClick, shape = RoundedCornerShape(20.dp),
@@ -415,10 +416,15 @@ fun EventForm(
     if (inDialog) FormScreen(heading, valid, onClose, save, body) else FormBody(heading, valid, onClose, save, body)
 }
 
+/** Time column width for the timeline; grows with the phone's text size so "08:00" never wraps. */
+private val TimeColumn: Dp @Composable get() = (56 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp + 8.dp
+
+/** Label above, values below; the values wrap onto a new line on narrow screens or with large text. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TimeLine(label: String, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(56.dp))
-        content()
+private fun TimeLine(label: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }

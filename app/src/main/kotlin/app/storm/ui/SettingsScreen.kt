@@ -117,7 +117,7 @@ fun SettingsContent(
                     Text(if (signedIn) email else "Not signed in", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (signedIn) serverUrl.removePrefix("https://").removePrefix("http://") else "Connect to the Storm server on your Mac",
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -130,11 +130,10 @@ fun SettingsContent(
                     sync.lastSuccess != null -> "Up to date" to colors.tertiary
                     else -> sync.message to colors.onSurfaceVariant
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusChip(label, dot)
-                    Spacer(Modifier.width(10.dp))
                     sync.lastSuccess?.let {
-                        Text("Last sync ${lastSyncedText(it)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                        Text("Last sync ${lastSyncedText(it)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically))
                     }
                 }
                 if (sync.message.isNotBlank() && !sync.running && sync.lastSuccess == null) {
@@ -142,9 +141,9 @@ fun SettingsContent(
                     Text(sync.message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BrandButton("Sync now", onSyncNow, Modifier.weight(1f), enabled = !sync.running, icon = StormIcons.Sync)
-                    SoftButton("Re-download", onRedownload, Modifier.weight(1f).height(50.dp), enabled = !sync.running, icon = StormIcons.Download)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BrandButton("Sync now", onSyncNow, Modifier.fillMaxWidth(), enabled = !sync.running, icon = StormIcons.Sync)
+                    SoftButton("Download everything again", onRedownload, Modifier.fillMaxWidth().height(50.dp), enabled = !sync.running, icon = StormIcons.Download)
                 }
             }
         }
@@ -169,9 +168,9 @@ fun SettingsContent(
                     )
                     Text("Tailscale must be on, on this phone and on the Mac.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (url.trim() != serverUrl) BrandButton("Save address", { onSaveAddress(url) }, Modifier.weight(1f))
-                        SoftButton("Sign out", onSignOut, Modifier.weight(1f).height(50.dp), icon = StormIcons.Logout, color = colors.error)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (url.trim() != serverUrl) BrandButton("Save address", { onSaveAddress(url) }, Modifier.fillMaxWidth())
+                        SoftButton("Sign out", onSignOut, Modifier.fillMaxWidth().height(50.dp), icon = StormIcons.Logout, color = colors.error)
                     }
                 }
             }

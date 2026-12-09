@@ -182,7 +182,7 @@ fun TasksContent(
             Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Overdue", overdue.size, colors.error, Modifier.weight(1f)) { onFilter(TaskFilter.Today) }
                 StatTile("Today", dueToday.size, colors.primary, Modifier.weight(1f)) { onFilter(TaskFilter.Today) }
-                StatTile("Upcoming", upcoming.size, colors.secondary, Modifier.weight(1f)) { onFilter(TaskFilter.Upcoming) }
+                StatTile("Later", upcoming.size, colors.secondary, Modifier.weight(1f)) { onFilter(TaskFilter.Upcoming) }
             }
         }
         item {
@@ -212,7 +212,7 @@ private fun StatTile(label: String, count: Int, color: Color, modifier: Modifier
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.height(10.dp))
         Text(count.toString(), style = MaterialTheme.typography.headlineMedium, color = if (count == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -381,20 +381,20 @@ fun QuickAddContent(projects: List<Project>, today: LocalDate, onAdd: (JsonObjec
             keyboardActions = KeyboardActions(onDone = { submit() }),
             textStyle = MaterialTheme.typography.titleMedium,
         )
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillFlow {
             Pill("Today", due == today, { due = today }, icon = StormIcons.Sun)
             Pill("Tomorrow", due == today.plusDays(1), { due = today.plusDays(1) }, icon = StormIcons.Calendar)
             val custom = due != null && due != today && due != today.plusDays(1)
             Pill(if (custom) due!!.format(shortDayFormat) else "Pick date", custom, { pickDate(context, due ?: today) { due = it } }, icon = StormIcons.Calendar)
             Pill("No date", due == null, { due = null })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillFlow {
             Priority.entries.reversed().forEach { p ->
                 val pc = priorityColor(p, colors)
                 Pill(p.name.replaceFirstChar { it.uppercase() }, priority == p, { priority = p }, dot = pc, accent = if (p == Priority.low) colors.onSurfaceVariant else pc)
             }
         }
-        if (projects.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (projects.isNotEmpty()) PillFlow {
             projects.forEach { p ->
                 Pill(p.name, projectId == p.id, { projectId = if (projectId == p.id) null else p.id }, dot = parseHex(p.color) ?: colors.outline)
             }
@@ -436,7 +436,7 @@ fun TaskForm(
     val body: @Composable ColumnScope.() -> Unit = {
         TitleField(title, { title = it }, "Task title", Modifier.padding(vertical = 8.dp))
         FormSection(StormIcons.Calendar, "Due") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillFlow {
                 Pill("Today", due == today, { due = today })
                 Pill("Tomorrow", due == today.plusDays(1), { due = today.plusDays(1) })
                 val custom = due != null && due != today && due != today.plusDays(1)
@@ -445,7 +445,7 @@ fun TaskForm(
             }
         }
         FormSection(StormIcons.Flag, "Priority") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillFlow {
                 Priority.entries.reversed().forEach { p ->
                     val pc = priorityColor(p, colors)
                     Pill(p.name.replaceFirstChar { it.uppercase() }, priority == p, { priority = p }, dot = pc, accent = if (p == Priority.low) colors.onSurfaceVariant else pc)

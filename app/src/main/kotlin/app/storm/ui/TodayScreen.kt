@@ -252,11 +252,12 @@ private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.ti
     StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), onClick = onClick, padding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.16f)),
+                Modifier.heightIn(min = 52.dp).widthIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(start.format(timeFormat), style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+                    Text(start.format(timeFormat), style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1, softWrap = false)
                 }
             }
             Spacer(Modifier.width(14.dp))

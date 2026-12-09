@@ -220,7 +220,7 @@ fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             Icon(icon, null, Modifier.size(18.dp), tint = fg)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = fg)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
     }
 }
 
@@ -428,7 +428,7 @@ fun ValueChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
             .clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.titleSmall, color = if (muted) colors.onSurfaceVariant else colors.onSurface, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = if (muted) colors.onSurfaceVariant else colors.onSurface, maxLines = 1, softWrap = false)
     }
 }
 
