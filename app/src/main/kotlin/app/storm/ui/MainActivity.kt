@@ -303,6 +303,7 @@ fun StormRoot(
         ) {
             StormNavBar(tab, { tab = it }, Modifier.padding(bottom = navInset + NavBarGap))
         }
+        PickerHost()
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabBottom + 60.dp)) { data ->
             Snackbar(
                 data, shape = RoundedCornerShape(18.dp),

@@ -358,6 +358,27 @@ open class ScreenshotTest {
         }
     }
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test fun pickers() = shot("11-pickers") {
+        Column(Modifier.padding(16.dp)) {
+            androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp)) {
+                androidx.compose.material3.DatePicker(
+                    androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = today.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()),
+                    colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                )
+            }
+        }
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test fun timePicker() = shot("11b-time-picker") {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp)) {
+                Box(Modifier.padding(24.dp)) { androidx.compose.material3.TimePicker(androidx.compose.material3.rememberTimePickerState(17, 30, true)) }
+            }
+        }
+    }
+
     @Test fun reminders() = shot("5c-reminders") {
         Column(Modifier.padding(top = 24.dp)) {
             RemindersCard(app.storm.core.ReminderPrefs(), notificationsAllowed = false, onChange = {}, onAllowNotifications = {})
