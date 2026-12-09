@@ -128,12 +128,20 @@ open class ScreenshotTest {
 
     @Composable
     private fun Fab(label: String? = null) = Box(Modifier.fillMaxSize()) {
-        GradientFab(StormIcons.Add, "Add", {}, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 94.dp), label = label)
+        StormFab(StormIcons.Add, "Add", {}, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 94.dp), label = label)
     }
 
     @Test fun today() = shot("1-today") {
         WithNav(Tab.Today) {
             TodayContent(now, zone, tasks, events, projects, setOf("t2"), SyncBadge("Synced", SyncBadge.Kind.Ok),
+                {}, {}, {}, {}, {}, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun todayEventsOnly() = shot("1b-today-events-only") {
+        WithNav(Tab.Today) {
+            TodayContent(now, zone, emptyList(), events, projects, emptySet(), SyncBadge("Synced", SyncBadge.Kind.Ok),
                 {}, {}, {}, {}, {}, {}, {}, bottom)
             Fab()
         }

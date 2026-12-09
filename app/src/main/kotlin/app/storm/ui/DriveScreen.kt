@@ -88,7 +88,7 @@ fun DriveScreen(bottomSpace: Dp, fabBottom: Dp, toast: (String) -> Unit) {
             onNewFolder = { newFolder = true },
             bottomSpace = bottomSpace,
         )
-        GradientFab(
+        StormFab(
             StormIcons.Upload, "Upload", onClick = { picker.launch(arrayOf("*/*")) }, label = "Upload",
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
@@ -196,16 +196,15 @@ private fun StorageCard(files: List<FileUi>) {
     val total = files.sumOf { it.file.size ?: 0L }
     val offline = files.count { it.offline }
     val byKind = files.groupBy { FileKind.of(it.file.name) }.mapValues { (_, l) -> l.sumOf { it.file.size ?: 0L } }
-    val brand = LocalStorm.current
     StormCard(
         Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
         padding = PaddingValues(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(brand.brand),
+                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
-            ) { Icon(StormIcons.Cloud, null, Modifier.size(24.dp), tint = Color.White) }
+            ) { Icon(StormIcons.Cloud, null, Modifier.size(24.dp), tint = colors.onPrimaryContainer) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(humanSize(total), style = MaterialTheme.typography.headlineSmall)

@@ -195,11 +195,12 @@ fun StormNavBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Mod
     Surface(
         modifier = modifier.padding(horizontal = 24.dp),
         shape = CircleShape,
-        color = colors.surfaceContainerHigh.copy(alpha = 0.97f),
-        shadowElevation = 16.dp,
+        color = colors.surfaceContainer,
+        shadowElevation = 6.dp,
+        tonalElevation = 3.dp,
     ) {
         Row(
-            Modifier.border(1.dp, colors.outlineVariant, CircleShape).height(NavBarHeight).padding(horizontal = 8.dp),
+            Modifier.height(NavBarHeight).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -211,8 +212,8 @@ fun StormNavBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Mod
 @Composable
 private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (selected) colors.primary.copy(alpha = 0.18f) else Color.Transparent, label = "nav-bg")
-    val fg by animateColorAsState(if (selected) colors.primary else colors.onSurfaceVariant, label = "nav-fg")
+    val bg by animateColorAsState(if (selected) colors.primaryContainer else Color.Transparent, label = "nav-bg")
+    val fg by animateColorAsState(if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant, label = "nav-fg")
     Row(
         Modifier.height(48.dp).clip(CircleShape).background(bg)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)

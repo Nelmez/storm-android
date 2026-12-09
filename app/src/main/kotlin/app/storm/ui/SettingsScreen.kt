@@ -119,7 +119,6 @@ fun SettingsContent(
     lastSyncedText: (Instant) -> String = { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).format(it.atZone(ZoneId.systemDefault())) },
 ) {
     val colors = MaterialTheme.colorScheme
-    val brand = LocalStorm.current
     var url by remember { mutableStateOf(serverUrl) }
     var mail by remember { mutableStateOf(email) }
     var password by remember { mutableStateOf("") }
@@ -135,8 +134,8 @@ fun SettingsContent(
         // ---- Account ----
         StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), padding = PaddingValues(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(brand.brand), contentAlignment = Alignment.Center) {
-                    Text((email.firstOrNull() ?: 'S').uppercase(), style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Box(Modifier.size(56.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+                    Text((email.firstOrNull() ?: 'S').uppercase(), style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
@@ -168,7 +167,7 @@ fun SettingsContent(
                 }
                 Spacer(Modifier.height(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BrandButton("Sync now", onSyncNow, Modifier.fillMaxWidth(), enabled = !sync.running, icon = StormIcons.Sync)
+                    PrimaryButton("Sync now", onSyncNow, Modifier.fillMaxWidth(), enabled = !sync.running, icon = StormIcons.Sync)
                     SoftButton("Re-download all", onRedownload, Modifier.fillMaxWidth().height(50.dp), enabled = !sync.running, icon = StormIcons.Download)
                 }
             }
@@ -187,7 +186,7 @@ fun SettingsContent(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     signInError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
-                    BrandButton(
+                    PrimaryButton(
                         if (signingIn) "Signing in…" else "Sign in", { onSignIn(url, mail, password); password = "" },
                         Modifier.fillMaxWidth(),
                         enabled = !signingIn && url.isNotBlank() && mail.isNotBlank() && password.isNotEmpty(),
@@ -195,7 +194,7 @@ fun SettingsContent(
                     Text("Tailscale must be on, on this phone and on the Mac.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (url.trim() != serverUrl) BrandButton("Save address", { onSaveAddress(url) }, Modifier.fillMaxWidth())
+                        if (url.trim() != serverUrl) PrimaryButton("Save address", { onSaveAddress(url) }, Modifier.fillMaxWidth())
                         SoftButton("Sign out", onSignOut, Modifier.fillMaxWidth().height(50.dp), icon = StormIcons.Logout, color = colors.error)
                     }
                 }
@@ -223,8 +222,8 @@ fun SettingsContent(
             )
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (update) {
-                    is UpdateState.Available -> BrandButton("Download and install", { onInstall(update.release) }, Modifier.fillMaxWidth(), icon = StormIcons.Download)
-                    UpdateState.NeedsInstallPermission -> BrandButton("Install now", onOpenInstaller, Modifier.fillMaxWidth())
+                    is UpdateState.Available -> PrimaryButton("Download and install", { onInstall(update.release) }, Modifier.fillMaxWidth(), icon = StormIcons.Download)
+                    UpdateState.NeedsInstallPermission -> PrimaryButton("Install now", onOpenInstaller, Modifier.fillMaxWidth())
                     else -> SoftButton(
                         "Check for updates", onCheckUpdates, Modifier.fillMaxWidth(),
                         enabled = update != UpdateState.Checking && update != UpdateState.Downloading, icon = StormIcons.Sync,
@@ -271,7 +270,7 @@ fun RemindersCard(
             Switch(
                 prefs.enabled, { onChange(prefs.copy(enabled = it)) },
                 colors = SwitchDefaults.colors(
-                    checkedTrackColor = colors.primary, checkedThumbColor = Color.White,
+                    checkedTrackColor = colors.primary, checkedThumbColor = colors.onPrimary,
                     uncheckedTrackColor = colors.surfaceContainerHighest, uncheckedBorderColor = colors.outlineVariant,
                 ),
             )
@@ -279,7 +278,7 @@ fun RemindersCard(
         if (prefs.enabled) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!notificationsAllowed) {
-                    BrandButton("Allow notifications", onAllowNotifications, Modifier.fillMaxWidth(), icon = StormIcons.Bell)
+                    PrimaryButton("Allow notifications", onAllowNotifications, Modifier.fillMaxWidth(), icon = StormIcons.Bell)
                 }
                 Text("Before events", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 PillFlow {

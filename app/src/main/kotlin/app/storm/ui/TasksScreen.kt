@@ -61,7 +61,7 @@ fun TasksScreen(bottomSpace: Dp, fabBottom: Dp) {
             onToggle = actions.toggle, onOpen = actions.open, onDelete = actions.askDelete,
             bottomSpace = bottomSpace,
         )
-        GradientFab(
+        StormFab(
             StormIcons.Add, "New task", onClick = actions.add,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
@@ -399,7 +399,7 @@ fun QuickAddContent(projects: List<Project>, today: LocalDate, onAdd: (JsonObjec
                 Pill(p.name, projectId == p.id, { projectId = if (projectId == p.id) null else p.id }, dot = parseHex(p.color) ?: colors.outline)
             }
         }
-        BrandButton("Add task", { submit() }, Modifier.fillMaxWidth(), enabled = title.isNotBlank(), icon = StormIcons.Add)
+        PrimaryButton("Add task", { submit() }, Modifier.fillMaxWidth(), enabled = title.isNotBlank(), icon = StormIcons.Add)
     }
 }
 

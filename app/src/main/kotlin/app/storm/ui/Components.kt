@@ -39,21 +39,20 @@ import androidx.compose.ui.window.DialogProperties
 
 val ScreenPadding = 20.dp
 
-/** Card with a hairline border: the basic building block of every screen. */
+/** Material 3 filled card: the basic building block of every screen. */
 @Composable
 fun StormCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(0.dp),
     color: Color = MaterialTheme.colorScheme.surfaceContainer,
-    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier
             .clip(shape)
             .background(color)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -93,16 +92,15 @@ fun ScreenHeader(
     }
 }
 
-/** Round icon button on a card-coloured circle (header actions). */
+/** Tonal icon button (header actions). */
 @Composable
 fun CircleButton(icon: ImageVector, description: String?, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     Box(
         modifier.size(size).clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+    ) { Icon(icon, description, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 @Composable
@@ -126,7 +124,7 @@ fun SectionTitle(
     }
 }
 
-/** Rounded selectable chip used for filters and form options. */
+/** Material 3 filter chip: outlined when off, tonal fill when selected. */
 @Composable
 fun Pill(
     text: String,
@@ -138,23 +136,28 @@ fun Pill(
     accent: Color = MaterialTheme.colorScheme.primary,
 ) {
     val colors = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (selected) accent.copy(alpha = 0.18f) else colors.surfaceContainerHigh, label = "pill")
-    val fg = if (selected) accent else colors.onSurfaceVariant
+    val shape = RoundedCornerShape(8.dp)
+    val bg by animateColorAsState(if (selected) colors.primaryContainer else Color.Transparent, label = "pill")
+    val fg = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
     Row(
-        modifier.height(38.dp).clip(CircleShape).background(bg)
-            .border(1.dp, if (selected) accent.copy(alpha = 0.55f) else colors.outlineVariant, CircleShape)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        modifier.height(36.dp).clip(shape).background(bg)
+            .then(if (selected) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selected && dot == null && icon == null) {
+            Icon(StormIcons.Check, null, Modifier.size(18.dp), tint = fg)
+            Spacer(Modifier.width(6.dp))
+        }
         if (dot != null) {
             Box(Modifier.size(8.dp).background(dot, CircleShape))
             Spacer(Modifier.width(8.dp))
         }
         if (icon != null) {
-            Icon(icon, null, Modifier.size(16.dp), tint = fg)
+            Icon(icon, null, Modifier.size(18.dp), tint = fg)
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) accent else colors.onSurface, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) fg else colors.onSurface, maxLines = 1)
     }
 }
 
@@ -183,48 +186,34 @@ fun IconTile(
     }
 }
 
-/** Gradient circle "+" button. */
+/** Material 3 FAB (primary container), extended when it has a label. */
 @Composable
-fun GradientFab(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null) {
-    val brand = LocalStorm.current
-    Surface(
-        onClick = onClick, modifier = modifier, shape = CircleShape, color = Color.Transparent,
-        shadowElevation = 12.dp,
-    ) {
-        Row(
-            Modifier.background(brand.brand).height(60.dp).padding(horizontal = if (label != null) 22.dp else 0.dp)
-                .then(if (label == null) Modifier.width(60.dp) else Modifier),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(icon, description, Modifier.size(26.dp), tint = Color.White)
-            if (label != null) {
-                Spacer(Modifier.width(8.dp))
-                Text(label, style = MaterialTheme.typography.titleSmall, color = Color.White)
-            }
-        }
-    }
+fun StormFab(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    if (label == null) FloatingActionButton(
+        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp),
+        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+    ) { Icon(icon, description) }
+    else ExtendedFloatingActionButton(
+        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp),
+        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+        icon = { Icon(icon, null) }, text = { Text(label) },
+    )
 }
 
-/** Primary button with the brand gradient. */
+/** Material 3 filled button. */
 @Composable
-fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
-    val brand = LocalStorm.current
-    Row(
-        modifier.height(50.dp).clip(CircleShape)
-            .background(if (enabled) brand.brand else SolidColor(MaterialTheme.colorScheme.surfaceContainerHighest))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 22.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        val fg = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(18.dp), tint = fg)
+            Icon(icon, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
 }
 
-/** Quiet outlined button that matches the cards. */
+/** Material 3 outlined button. */
 @Composable
 fun SoftButton(
     text: String,
@@ -232,16 +221,16 @@ fun SoftButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    color: Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.height(46.dp).clip(CircleShape).background(colors.surfaceContainerHigh)
+        modifier.heightIn(min = 48.dp).clip(CircleShape)
             .border(1.dp, colors.outlineVariant, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        val fg = if (enabled) color else colors.onSurfaceVariant.copy(alpha = 0.5f)
+        val fg = if (enabled) color else colors.onSurface.copy(alpha = 0.38f)
         if (icon != null) {
             Icon(icon, null, Modifier.size(18.dp), tint = fg)
             Spacer(Modifier.width(8.dp))
@@ -252,8 +241,8 @@ fun SoftButton(
 
 /** Animated round checkbox. The ring takes the task's priority colour. */
 @Composable
-fun RoundCheck(checked: Boolean, onClick: () -> Unit, ring: Color, modifier: Modifier = Modifier, size: Dp = 26.dp) {
-    val done = MaterialTheme.colorScheme.tertiary
+fun RoundCheck(checked: Boolean, onClick: () -> Unit, ring: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    val done = MaterialTheme.colorScheme.primary
     val fill by animateColorAsState(if (checked) done else Color.Transparent, label = "check-fill")
     val scale by animateFloatAsState(if (checked) 1f else 0f, label = "check-scale")
     Box(
@@ -265,7 +254,7 @@ fun RoundCheck(checked: Boolean, onClick: () -> Unit, ring: Color, modifier: Mod
                 .border(2.dp, if (checked) done else ring, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (scale > 0.01f) Icon(StormIcons.Check, null, Modifier.size(size * 0.62f * scale), tint = MaterialTheme.colorScheme.onTertiary)
+            if (scale > 0.01f) Icon(StormIcons.Check, null, Modifier.size(size * 0.62f * scale), tint = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }
@@ -284,12 +273,9 @@ fun ProgressRing(progress: Float, modifier: Modifier = Modifier, stroke: Dp = 8.
 
 @Composable
 fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
-    val brand = LocalStorm.current
     Column(modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(84.dp).clip(RoundedCornerShape(28.dp)).background(
-                Brush.linearGradient(listOf(brand.brandStart.copy(alpha = 0.25f), brand.brandEnd.copy(alpha = 0.12f)))
-            ).border(1.dp, brand.brandStart.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
+            Modifier.size(80.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary) }
         Spacer(Modifier.height(18.dp))
@@ -328,8 +314,7 @@ fun SoftField(
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
-                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(16.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     if (value.isEmpty()) Text(placeholder, style = textStyle, color = colors.onSurfaceVariant.copy(alpha = 0.7f))
@@ -392,7 +377,7 @@ fun FormBody(
                     heading.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
                 )
-                BrandButton("Save", onSave, enabled = saveEnabled, modifier = Modifier.height(44.dp))
+                PrimaryButton("Save", onSave, enabled = saveEnabled)
             }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding, vertical = 8.dp),
@@ -437,15 +422,7 @@ fun ValueChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(
-            checked, onChange,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedThumbColor = Color.White,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            ),
-        )
+        Switch(checked, onChange)
     }
 }
 
@@ -485,18 +462,19 @@ fun CardDivider(start: Dp = 70.dp) {
     HorizontalDivider(Modifier.padding(start = start), thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** Small coloured status pill ("Synced", "Offline"). */
+/** Small status chip ("Synced", "Offline"): Material 3 assist-chip shape with a coloured dot. */
 @Composable
 fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier.clip(CircleShape).background(color.copy(alpha = 0.14f))
-            .border(BorderStroke(1.dp, color.copy(alpha = 0.3f)), CircleShape)
+        modifier.heightIn(min = 32.dp).clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).background(color, CircleShape))
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+        Box(Modifier.size(8.dp).background(color, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }

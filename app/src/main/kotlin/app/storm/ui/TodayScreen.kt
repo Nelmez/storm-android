@@ -69,7 +69,7 @@ fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalend
             onSettings = onSettings, onCalendar = onCalendar, onTasks = onTasks,
             bottomSpace = bottomSpace,
         )
-        GradientFab(
+        StormFab(
             StormIcons.Add, "New task", onClick = taskActions.add,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
@@ -120,7 +120,7 @@ fun TodayContent(
                 CircleButton(StormIcons.Gear, "Settings", onSettings)
             }
         }
-        item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, onTasks) }
+        item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, timed.size, onTasks) }
 
         item { SectionTitle("Next up") { TextLink("Calendar", onCalendar) } }
         item {
@@ -131,7 +131,7 @@ fun TodayContent(
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text(if (timed.isEmpty()) "No events today" else "That's all for today", style = MaterialTheme.typography.titleSmall)
-                            Text("Your evening is free.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            Text(if (timed.isEmpty()) "Nothing on the calendar." else "Nothing else on the calendar.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -179,50 +179,49 @@ private fun TextLink(text: String, onClick: () -> Unit) {
     )
 }
 
+/** Headline for the summary card: tasks first, then events, "Nothing planned" only when both are empty. */
+fun todayHeadline(open: Int, done: Int, eventsLeft: Int, eventsTotal: Int): String {
+    fun events(n: Int) = if (n == 1) "1 event" else "$n events"
+    return when {
+        open == 1 -> "1 task left"
+        open > 1 -> "$open tasks left"
+        done > 0 && eventsLeft > 0 -> "Tasks done, ${events(eventsLeft)} to go"
+        done > 0 -> "All done for today"
+        eventsLeft > 0 && eventsLeft == eventsTotal -> "${events(eventsLeft)} today"
+        eventsLeft > 0 -> "${events(eventsLeft)} left today"
+        eventsTotal > 0 -> "Done for the day"
+        else -> "Nothing planned"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeroCard(open: Int, done: Int, overdue: Int, events: Int, onClick: () -> Unit) {
-    val brand = LocalStorm.current
+private fun HeroCard(open: Int, done: Int, overdue: Int, eventsLeft: Int, eventsTotal: Int, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val total = open + done
     val progress = if (total == 0) 0f else done.toFloat() / total
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).clip(shape)
-            .background(brand.brand)
-            .drawBehind {
-                // Soft light blobs for depth.
-                val r1 = 120.dp.toPx()
-                val c1 = Offset(size.width - 24.dp.toPx(), 0f)
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), center = c1, radius = r1), r1, c1)
-                val r2 = 110.dp.toPx()
-                val c2 = Offset(0f, size.height)
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFB547).copy(alpha = 0.30f), Color.Transparent), center = c2, radius = r2), r2, c2)
-            }
-            .clickable(onClick = onClick),
+    StormCard(
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), onClick = onClick,
+        color = colors.primaryContainer, shape = RoundedCornerShape(28.dp), padding = PaddingValues(20.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("TODAY", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    when {
-                        total == 0 -> "A clear day"
-                        open == 0 -> "All done"
-                        open == 1 -> "1 task left"
-                        else -> "$open tasks left"
-                    },
-                    style = MaterialTheme.typography.headlineMedium, color = Color.White,
-                )
+                Text("Today", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
+                Spacer(Modifier.height(4.dp))
+                Text(todayHeadline(open, done, eventsLeft, eventsTotal), style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HeroTag(if (events == 1) "1 event" else "$events events")
-                    if (overdue > 0) HeroTag("$overdue overdue", Color(0xFFFFD08A))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (total > 0) HeroTag("$done of $total tasks done")
+                    if (total > 0 || eventsTotal > 0) HeroTag(if (eventsTotal == 1) "1 event" else "$eventsTotal events")
+                    else HeroTag("No tasks or events")
+                    if (overdue > 0) HeroTag("$overdue overdue", colors.error)
                 }
             }
-            Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                ProgressRing(progress, Modifier.fillMaxSize(), stroke = 9.dp, track = Color.White.copy(alpha = 0.22f), color = Color.White)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                    Text("done", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+            if (total > 0) {
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                    ProgressRing(progress, Modifier.fillMaxSize(), stroke = 6.dp, track = colors.onPrimaryContainer.copy(alpha = 0.15f), color = colors.primary)
+                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
                 }
             }
         }
@@ -230,12 +229,18 @@ private fun HeroCard(open: Int, done: Int, overdue: Int, events: Int, onClick: (
 }
 
 @Composable
-private fun HeroTag(text: String, color: Color = Color.White) {
-    Text(
-        text, style = MaterialTheme.typography.labelMedium, color = color,
-        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
-    )
+private fun HeroTag(text: String, dot: Color? = null) {
+    val c = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(7.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = c)
+    }
 }
 
 @Composable

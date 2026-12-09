@@ -74,7 +74,7 @@ fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp) {
             onOpen = { events2.editing = it },
             bottomSpace = bottomSpace,
         )
-        GradientFab(
+        StormFab(
             StormIcons.Add, "New event", onClick = { events2.addingOn = selected },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
@@ -224,30 +224,29 @@ fun CalendarContent(
 @Composable
 private fun DayCell(day: LocalDate, isSelected: Boolean, isToday: Boolean, dots: List<Color>, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val brand = LocalStorm.current
     Column(
-        modifier.padding(horizontal = 3.dp).clip(RoundedCornerShape(18.dp))
-            .then(if (isSelected) Modifier.background(brand.brand) else Modifier)
+        modifier.padding(horizontal = 3.dp).clip(RoundedCornerShape(16.dp))
+            .then(if (isSelected) Modifier.background(colors.primary) else Modifier)
             .clickable(onClick = onClick).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             day.dayOfWeek.getDisplayName(JTextStyle.SHORT, Locale.getDefault()).take(3).uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) Color.White.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1,
+            color = if (isSelected) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             day.dayOfMonth.toString(), style = MaterialTheme.typography.titleLarge,
             color = when {
-                isSelected -> Color.White
+                isSelected -> colors.onPrimary
                 isToday -> colors.primary
                 else -> colors.onSurface
             },
         )
         Spacer(Modifier.height(6.dp))
         Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            dots.forEach { Box(Modifier.size(5.dp).background(if (isSelected) Color.White else it, CircleShape)) }
+            dots.forEach { Box(Modifier.size(5.dp).background(if (isSelected) colors.onPrimary else it, CircleShape)) }
         }
     }
 }
