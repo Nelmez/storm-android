@@ -69,8 +69,8 @@ class WeatherTest {
     }
 
     @Test fun forecastUrlAsksForCelsiusFriendlyFields() {
-        val url = OpenMeteo().forecastUrl(Place.Warsaw)
-        assertTrue(url.contains("latitude=52.2298"))
+        val url = OpenMeteo().forecastUrl(Place.Home)
+        assertTrue(url.contains("latitude=51.6645"))
         assertTrue(url.contains("timeformat=unixtime"))
         assertTrue(!url.contains("fahrenheit"))
     }

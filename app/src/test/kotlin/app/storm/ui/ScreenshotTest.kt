@@ -178,7 +178,7 @@ open class ScreenshotTest {
     @Test fun today() = shot("1-today") {
         WithNav(Tab.Today) {
             TodayContent(now, zone, tasks, events, projects, setOf("t2"), SyncBadge("Synced", SyncBadge.Kind.Ok),
-                {}, {}, {}, {}, {}, {}, {}, bottom, subjects = subjects, lessons = lessons, forecast = forecast, placeName = "Warsaw")
+                {}, {}, {}, {}, {}, {}, {}, bottom, subjects = subjects, lessons = lessons, forecast = forecast, placeName = "Pabianice")
             Fab()
         }
     }
