@@ -489,6 +489,9 @@ fun TaskForm(
     }
     val body: @Composable ColumnScope.() -> Unit = {
         TitleField(title, { title = it }, "Task title", Modifier.padding(vertical = 8.dp))
+        FormSection(StormIcons.Checklist, if (subtasks.isEmpty()) "Steps" else "Steps · ${subtasks.count { it.done }}/${subtasks.size}") {
+            SubtaskEditor(subtasks) { subtasks = it }
+        }
         FormSection(StormIcons.Calendar, "Due") {
             PillFlow {
                 Pill("Today", due == today, { due = today })
@@ -511,9 +514,6 @@ fun TaskForm(
                 Pill("None", projectId == null, { projectId = null })
                 projects.forEach { p -> Pill(p.name, projectId == p.id, { projectId = p.id }, dot = parseHex(p.color) ?: colors.outline) }
             }
-        }
-        FormSection(StormIcons.Checklist, if (subtasks.isEmpty()) "Steps" else "Steps · ${subtasks.count { it.done }}/${subtasks.size}") {
-            SubtaskEditor(subtasks) { subtasks = it }
         }
         if (subjects.isNotEmpty() || subjectId != null) FormSection(StormIcons.School, "Homework for") {
             PillFlow {
