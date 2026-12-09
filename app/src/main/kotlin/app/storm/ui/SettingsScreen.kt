@@ -252,7 +252,7 @@ fun SettingsContent(
 
 /** Reminder settings for this phone. The watch shows the same notifications, so there is nothing to set there. */
 @Composable
-private fun RemindersCard(
+fun RemindersCard(
     prefs: ReminderPrefs,
     notificationsAllowed: Boolean,
     onChange: (ReminderPrefs) -> Unit,
@@ -261,11 +261,11 @@ private fun RemindersCard(
     val colors = MaterialTheme.colorScheme
     StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
         SettingRow(
-            StormIcons.Bell, colors.primary, "Reminders on this phone",
+            StormIcons.Bell, colors.primary, "Reminders",
             when {
                 !prefs.enabled -> "Off"
                 !notificationsAllowed -> "Notifications are blocked for Storm"
-                else -> "Also shown on your watch"
+                else -> "On this phone and your watch"
             },
         ) {
             Switch(
