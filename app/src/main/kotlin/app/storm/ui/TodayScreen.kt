@@ -113,11 +113,11 @@ fun TodayContent(
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
         item {
-            ScreenHeader(greeting(now.hour), eyebrow = today.format(longDayFormat)) {
-                StatusChip(badge.text, badge.color(), onClick = onSettings)
-                Spacer(Modifier.width(8.dp))
+            ScreenHeader(
+                greeting(now.hour), eyebrow = today.format(longDayFormat),
+                below = { StatusChip(badge.text, badge.color(), onClick = onSettings) },
+            ) {
                 CircleButton(StormIcons.Gear, "Settings", onSettings)
-                Spacer(Modifier.width(8.dp))
             }
         }
         item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, onTasks) }

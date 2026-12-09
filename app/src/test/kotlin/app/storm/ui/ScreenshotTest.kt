@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +45,11 @@ import java.util.TimeZone
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
-class ScreenshotTest {
+open class ScreenshotTest {
+    /** File name prefix and text size; the S25 subclass overrides these. */
+    open val prefix = ""
+    open val fontScale = 1f
+
     private val zone: ZoneId = ZoneId.of("Europe/Warsaw")
     private val now = LocalDateTime.of(2026, 12, 9, 10, 24)
     private val today = now.toLocalDate()
@@ -100,9 +107,12 @@ class ScreenshotTest {
     private val bottom = 150.dp
 
     private fun shot(name: String, content: @Composable () -> Unit) {
-        captureRoboImage("build/screenshots/$name.png") {
-            StormTheme(dark = true) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+        captureRoboImage("build/screenshots/$prefix$name.png") {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                StormTheme(dark = true) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+                }
             }
         }
     }
@@ -206,6 +216,7 @@ class ScreenshotTest {
     }
 
     @Test fun todayLight() {
+        if (prefix.isNotEmpty()) return
         captureRoboImage("build/screenshots/9-today-light.png") {
             StormTheme(dark = false) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -218,4 +229,11 @@ class ScreenshotTest {
             }
         }
     }
+}
+
+/** Samsung Galaxy S25 at its default display size (360 dp wide) with large text, where titles used to get cut off. */
+@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h780dp-xxhdpi")
+class ScreenshotS25Test : ScreenshotTest() {
+    override val prefix = "s25-"
+    override val fontScale = 1.3f
 }

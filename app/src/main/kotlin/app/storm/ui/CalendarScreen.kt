@@ -154,7 +154,6 @@ fun CalendarContent(
                 CircleButton(StormIcons.Left, "Previous week", { onSelect(selected.minusDays(7)) })
                 Spacer(Modifier.width(8.dp))
                 CircleButton(StormIcons.Right, "Next week", { onSelect(selected.plusDays(7)) })
-                Spacer(Modifier.width(8.dp))
             }
         }
         item {

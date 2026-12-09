@@ -60,30 +60,36 @@ fun StormCard(
     )
 }
 
-/** Big screen title with a small coloured line above it ("TUESDAY 9 DECEMBER"). */
+/**
+ * Screen title. The small coloured line and the action buttons share the top row, so the big title gets the
+ * full width below them and never has to be cut short (large text settings on narrow phones).
+ */
 @Composable
 fun ScreenHeader(
     title: String,
     eyebrow: String? = null,
     subtitle: String? = null,
+    below: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 12.dp, top = 20.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            eyebrow?.let {
-                Text(it.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(4.dp))
-            }
-            Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            subtitle?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = ScreenPadding, top = 12.dp, bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                eyebrow?.uppercase() ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                maxLines = 2, modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            actions()
         }
-        actions()
+        Spacer(Modifier.height(6.dp))
+        Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        subtitle?.let {
+            Spacer(Modifier.height(2.dp))
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        below?.let {
+            Spacer(Modifier.height(10.dp))
+            it()
+        }
     }
 }
 

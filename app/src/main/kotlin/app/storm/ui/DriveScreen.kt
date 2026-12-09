@@ -158,7 +158,6 @@ fun DriveContent(
                     Spacer(Modifier.width(8.dp))
                 }
                 CircleButton(StormIcons.NewFolder, "New folder", onNewFolder)
-                Spacer(Modifier.width(8.dp))
             }
         }
         if (isRoot) item { StorageCard(files) }
