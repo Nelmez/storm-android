@@ -13,6 +13,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -124,8 +128,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun container(): AppContainer = (LocalContext.current.applicationContext as StormApp).container
 
+/** False inside a tab that is loaded but not on screen. */
+val LocalTabActive = compositionLocalOf { true }
+
+/** Back handler that only works while its tab is the one on screen. */
 @Composable
-fun BackHandlerIf(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
+fun BackHandlerIf(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled && LocalTabActive.current, onBack)
+
+/** Measures the content but only places (draws, hit-tests) it when [show] is true. */
+fun Modifier.placeIf(show: Boolean) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    layout(p.width, p.height) { if (show) p.place(0, 0) }
+}
 
 /** Space the floating nav bar takes at the bottom (bar + gap). Lists pad by this so their last row isn't hidden. */
 val NavBarHeight = 64.dp
@@ -182,36 +196,56 @@ fun StormRoot(
     val toast: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // Each tab keeps its scroll position and state while you're on another tab.
-        val saveable = rememberSaveableStateHolder()
-        AnimatedContent(
-            targetState = if (settingsOpen) null else tab,
-            transitionSpec = {
-                when {
-                    // Settings slides over from the side and back (Material shared-axis X).
-                    targetState == null -> (slideInHorizontally(motionSpring()) { it / 5 } + fadeIn(tween(220, 60))) togetherWith
-                        (slideOutHorizontally(motionSpring()) { -it / 10 } + fadeOut(tween(90)))
-                    initialState == null -> (slideInHorizontally(motionSpring()) { -it / 10 } + fadeIn(tween(220, 60))) togetherWith
-                        (slideOutHorizontally(motionSpring()) { it / 5 } + fadeOut(tween(90)))
-                    // Tabs: Material fade-through (old fades out fast, new fades in and settles from 96 %).
-                    else -> (fadeIn(tween(210, delayMillis = 60, easing = LinearOutSlowInEasing)) +
-                        scaleIn(tween(210, delayMillis = 60, easing = LinearOutSlowInEasing), initialScale = 0.96f)) togetherWith
-                        fadeOut(tween(70, easing = FastOutLinearInEasing))
+        // All four tabs stay composed once loaded (they're built in the background right after launch), so
+        // switching only fades one in instead of building a whole screen. Hidden tabs aren't drawn or touchable.
+        val screen: Tab? = if (settingsOpen) null else tab
+        var loaded by remember { mutableStateOf(setOf(tab)) }
+        LaunchedEffect(tab) { loaded = loaded + tab }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(400)
+            loaded = Tab.entries.toSet()
+        }
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            Tab.entries.forEach { t ->
+                if (t in loaded) key(t) {
+                    val active = screen == t
+                    // Material fade-through: the old tab fades out fast, the new one fades in and settles from 96 %.
+                    val shown by animateFloatAsState(
+                        if (active) 1f else 0f,
+                        if (active) tween(220, delayMillis = 50, easing = LinearOutSlowInEasing) else tween(80, easing = FastOutLinearInEasing),
+                        label = "tab-${t.name}",
+                    )
+                    Box(
+                        Modifier.fillMaxSize().zIndex(if (active) 1f else 0f).placeIf(shown > 0f)
+                            .graphicsLayer {
+                                alpha = shown
+                                val sc = 0.96f + 0.04f * shown
+                                scaleX = sc; scaleY = sc
+                            },
+                    ) {
+                        CompositionLocalProvider(LocalTabActive provides active) {
+                            when (t) {
+                                Tab.Today -> TodayScreen(bottomSpace, fabBottom, onSettings = { settingsOpen = true },
+                                    onCalendar = { tab = Tab.Calendar }, onTasks = { tab = Tab.Tasks })
+                                Tab.Tasks -> TasksScreen(bottomSpace, fabBottom)
+                                Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom)
+                                Tab.Drive -> DriveScreen(bottomSpace, fabBottom, toast)
+                            }
+                        }
+                    }
                 }
-            },
-            label = "screen",
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        ) { target ->
-          saveable.SaveableStateProvider(target?.name ?: "settings") {
-            when (target) {
-                null -> SettingsScreen(bottomSpace = navInset + 32.dp, onBack = { settingsOpen = false })
-                Tab.Today -> TodayScreen(bottomSpace, fabBottom, onSettings = { settingsOpen = true },
-                    onCalendar = { tab = Tab.Calendar }, onTasks = { tab = Tab.Tasks })
-                Tab.Tasks -> TasksScreen(bottomSpace, fabBottom)
-                Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom)
-                Tab.Drive -> DriveScreen(bottomSpace, fabBottom, toast)
             }
-          }
+            // Settings slides over the tabs from the side (Material shared-axis X).
+            AnimatedVisibility(
+                visible = settingsOpen,
+                enter = slideInHorizontally(motionSpring()) { it / 5 } + fadeIn(tween(220, 40)),
+                exit = slideOutHorizontally(motionSpring()) { it / 5 } + fadeOut(tween(120)),
+                modifier = Modifier.zIndex(2f),
+            ) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    SettingsScreen(bottomSpace = navInset + 32.dp, onBack = { settingsOpen = false })
+                }
+            }
         }
         AnimatedVisibility(
             visible = !settingsOpen,
