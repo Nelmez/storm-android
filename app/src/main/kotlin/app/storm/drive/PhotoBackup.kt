@@ -429,7 +429,7 @@ private class Ledger(context: Context) : SQLiteOpenHelper(context, "photo-backup
     fun put(item: MediaItem, recordId: String, sha: String, failed: Boolean = false) {
         writableDatabase.execSQL(
             "INSERT OR REPLACE INTO backed(media_id, record_id, sha256, size, modified, failed) VALUES (?, ?, ?, ?, ?, ?)",
-            arrayOf(item.mediaId, recordId, sha, item.size, item.modified, if (failed) 1 else 0),
+            arrayOf<Any>(item.mediaId, recordId, sha, item.size, item.modified, if (failed) 1 else 0),
         )
     }
 }
