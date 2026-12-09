@@ -123,7 +123,17 @@ data class DriveFile(
     val storedName: String,
     val size: Long?,
     val collectionId: String,
+    /** Hex SHA-256 of the bytes (photo and folder backup use it to skip duplicates). Empty when unknown. */
+    val sha256: String = "",
+    /** When a backed-up photo or video was taken. */
+    val takenAt: Instant? = null,
+    /** Device that backed it up ("Galaxy S25", "MacBook"); empty for normal uploads. */
+    val source: String = "",
+    val created: Instant? = null,
 ) {
+    val isImage: Boolean get() = name.substringAfterLast('.', "").lowercase() in DriveKinds.IMAGE
+    val isVideo: Boolean get() = name.substringAfterLast('.', "").lowercase() in DriveKinds.VIDEO
+
     companion object {
         fun from(j: JsonObject) = DriveFile(
             id = j.str("id"),
@@ -132,6 +142,17 @@ data class DriveFile(
             storedName = j.str("file"),
             size = j.long("size"),
             collectionId = j.str("collectionId"),
+            sha256 = j.str("sha256"),
+            takenAt = j.date("takenAt"),
+            source = j.str("source"),
+            created = j.date("created"),
         )
     }
+}
+
+object DriveKinds {
+    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "dng")
+    val VIDEO = setOf("mp4", "mov", "m4v", "3gp", "webm", "mkv")
+    /** Extensions PocketBase can make thumbnails of (?thumb=320x320). */
+    val THUMBABLE = setOf("jpg", "jpeg", "png", "gif", "webp")
 }

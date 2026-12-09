@@ -20,6 +20,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.source
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -90,6 +91,37 @@ class OkHttpPocketBase(
     fun fileUrl(collectionId: String, recordId: String, storedName: String): String =
         base.newBuilder().addPathSegments("api/files").addPathSegment(collectionId).addPathSegment(recordId)
             .addPathSegment(storedName).build().toString()
+
+    /** URL of PocketBase's 320x320 thumbnail (needs the drive-extras migration; without it the full image comes back). */
+    fun thumbUrl(collectionId: String, recordId: String, storedName: String): String =
+        fileUrl(collectionId, recordId, storedName).toHttpUrl().newBuilder().addQueryParameter("thumb", "320x320").build().toString()
+
+    /**
+     * Creates a record whose file bytes are streamed from [open] (photo backup: straight from the phone's
+     * gallery, without a temporary copy). [length] must be the exact byte count.
+     */
+    suspend fun createStreaming(
+        collection: String,
+        body: JsonObject,
+        fileName: String,
+        mimeType: String,
+        length: Long,
+        open: () -> java.io.InputStream,
+    ): JsonObject {
+        val stream = object : RequestBody() {
+            override fun contentType() = mimeType.toMediaType()
+            override fun contentLength() = length
+            override fun writeTo(sink: okio.BufferedSink) {
+                open().use { input -> sink.writeAll(input.source()) }
+            }
+        }
+        val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+        for ((key, value) in body) {
+            multipart.addFormDataPart(key, if (value is JsonPrimitive && value.isString) value.content else value.toString())
+        }
+        multipart.addFormDataPart("file", fileName, stream)
+        return send(Request.Builder().url(recordsUrl(collection)).post(multipart.build()))
+    }
 
     /** Streams a stored file to [target]. */
     suspend fun download(url: String, target: File) = withContext(Dispatchers.IO) {
