@@ -1,0 +1,221 @@
+package app.storm.ui
+
+import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import app.storm.core.CalendarEvent
+import app.storm.core.DriveFile
+import app.storm.core.Folder
+import app.storm.core.Frequency
+import app.storm.core.Priority
+import app.storm.core.Project
+import app.storm.core.RecurrenceRule
+import app.storm.core.Task
+import app.storm.sync.SyncState
+import app.storm.update.UpdateState
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Renders every screen with sample data into app/build/screenshots/ (CI uploads them).
+ * Run: ./gradlew :app:recordRoborazziDebug
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi-night")
+class ScreenshotTest {
+    private val zone: ZoneId = ZoneId.of("Europe/Warsaw")
+    private val now = LocalDateTime.of(2026, 12, 9, 10, 24)
+    private val today = now.toLocalDate()
+
+    init {
+        TimeZone.setDefault(TimeZone.getTimeZone(zone))
+        Locale.setDefault(Locale.UK)
+    }
+
+    private fun at(day: LocalDate, h: Int, m: Int = 0) = day.atTime(h, m).atZone(zone).toInstant()
+
+    private val projects = listOf(
+        Project("p1", "School", "#6D7BFF"),
+        Project("p2", "Home", "#5EE0B0"),
+        Project("p3", "Storm", "#FFB547"),
+    )
+
+    private val tasks = listOf(
+        Task("t1", "Finish physics lab report", "", false, Task.dueAtNoon(today.minusDays(1), zone), Priority.high, "p1"),
+        Task("t2", "Read chapter 7 for history", "", false, Task.dueAtNoon(today, zone), Priority.medium, "p1"),
+        Task("t3", "Buy a birthday present for Ola", "", false, Task.dueAtNoon(today, zone), Priority.high, "p2"),
+        Task("t4", "Water the plants", "", true, Task.dueAtNoon(today, zone), Priority.low, "p2"),
+        Task("t5", "Sync Android with the Mac server", "", false, Task.dueAtNoon(today.plusDays(2), zone), Priority.medium, "p3"),
+        Task("t6", "Maths homework, exercises 4.1 to 4.12", "", false, Task.dueAtNoon(today.plusDays(1), zone), Priority.medium, "p1"),
+        Task("t7", "Clean up the downloads folder", "", false, null, Priority.low, null),
+        Task("t8", "Dentist appointment call", "", true, Task.dueAtNoon(today, zone), Priority.medium, null),
+    )
+
+    private fun ev(id: String, title: String, day: LocalDate, h1: Int, m1: Int, h2: Int, m2: Int, project: String?, repeat: Boolean = false, allDay: Boolean = false) =
+        CalendarEvent(
+            id, title, "", at(day, h1, m1), at(day, h2, m2), allDay,
+            if (repeat) RecurrenceRule(Frequency.weekly) else null, if (repeat) listOf(10) else emptyList(), project, zone.id, emptySet(),
+        )
+
+    private val events = listOf(
+        ev("e1", "Maths", today, 8, 0, 8, 45, "p1", repeat = true),
+        ev("e2", "Physics lab", today, 10, 0, 11, 30, "p1"),
+        ev("e3", "Lunch with Kuba", today, 13, 0, 14, 0, "p2"),
+        ev("e4", "Gym", today, 17, 30, 19, 0, null, repeat = true),
+        ev("e5", "Ola's birthday", today.plusDays(2), 0, 0, 23, 59, "p2", allDay = true),
+        ev("e6", "English", today.plusDays(1), 9, 0, 9, 45, "p1", repeat = true),
+        ev("e7", "Storm review", today.minusDays(2), 18, 0, 19, 0, "p3"),
+    )
+
+    private val files = listOf(
+        DriveFile("f1", "Physics lab report.pdf", "/", "x", 2_400_000, "c"),
+        DriveFile("f2", "IMG_2041.jpg", "/", "x", 3_800_000, "c"),
+        DriveFile("f3", "Budget 2027.xlsx", "/", "x", 54_000, "c"),
+        DriveFile("f4", "Lecture recording — week 12 thermodynamics.m4a", "/", "x", 41_000_000, "c"),
+        DriveFile("f5", "notes.md", "/school", "x", 4_200, "c"),
+        DriveFile("f6", "holiday.mp4", "/photos", "x", 182_000_000, "c"),
+        DriveFile("f7", "screenshot.png", "/photos", "x", 900_000, "c"),
+    )
+    private val folders = listOf(Folder("d1", "/school"), Folder("d2", "/photos"), Folder("d3", "/work"), Folder("d4", "/school/maths"))
+    private val bottom = 150.dp
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        captureRoboImage("build/screenshots/$name.png") {
+            StormTheme(dark = true) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+            }
+        }
+    }
+
+    @Composable
+    private fun WithNav(tab: Tab, content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            StormNavBar(tab, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+        }
+    }
+
+    @Composable
+    private fun Fab(label: String? = null) = Box(Modifier.fillMaxSize()) {
+        GradientFab(StormIcons.Add, "Add", {}, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 94.dp), label = label)
+    }
+
+    @Test fun today() = shot("1-today") {
+        WithNav(Tab.Today) {
+            TodayContent(now, zone, tasks, events, projects, setOf("t2"), SyncBadge("Synced", SyncBadge.Kind.Ok),
+                {}, {}, {}, {}, {}, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun tasks() = shot("2-tasks") {
+        WithNav(Tab.Tasks) {
+            TasksContent(tasks, projects, setOf("t5"), today, zone, TaskFilter.Open, {}, {}, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun tasksEmpty() = shot("2b-tasks-empty") {
+        WithNav(Tab.Tasks) { TasksContent(emptyList(), emptyList(), emptySet(), today, zone, TaskFilter.Open, {}, {}, {}, {}, bottom); Fab() }
+    }
+
+    @Test fun calendar() = shot("3-calendar") {
+        WithNav(Tab.Calendar) {
+            CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun calendarAllDay() = shot("3b-calendar-other-day") {
+        WithNav(Tab.Calendar) { CalendarContent(events, projects, today.plusDays(2), today, now, zone, {}, {}, bottom); Fab() }
+    }
+
+    @Test fun drive() = shot("4-drive") {
+        WithNav(Tab.Drive) {
+            DriveContent("/", allFolderPaths(folders, files), files.map { FileUi(it, it.id == "f3", it.id in setOf("f1", "f5")) }, null, {}, {}, {}, {}, bottom)
+            Fab("Upload")
+        }
+    }
+
+    @Test fun driveFolder() = shot("4b-drive-folder") {
+        WithNav(Tab.Drive) {
+            DriveContent("/school", allFolderPaths(folders, files), files.map { FileUi(it, false, false) }, null, {}, {}, {}, {}, bottom)
+        }
+    }
+
+    @Test fun settings() = shot("5-settings") {
+        SettingsContent(
+            email = "me@example.com", serverUrl = "http://100.114.187.9:8090", signedIn = true,
+            sync = SyncState(lastSuccess = now.atZone(zone).toInstant(), message = "Synced"), pendingCount = 0,
+            update = UpdateState.UpToDate(12), installedVersion = 12, githubToken = "", signInError = null, signingIn = false,
+            onBack = {}, onSignIn = { _, _, _ -> }, onSaveAddress = {}, onSignOut = {}, onSyncNow = {}, onRedownload = {},
+            onCheckUpdates = {}, onInstall = {}, onOpenInstaller = {}, onGithubToken = {}, bottomSpace = 24.dp,
+            lastSyncedText = { "10:24" },
+        )
+    }
+
+    @Test fun settingsSignedOut() = shot("5b-settings-signed-out") {
+        SettingsContent(
+            email = "", serverUrl = "", signedIn = false, sync = SyncState(), pendingCount = 0,
+            update = UpdateState.Idle, installedVersion = 12, githubToken = "", signInError = null, signingIn = false,
+            onBack = {}, onSignIn = { _, _, _ -> }, onSaveAddress = {}, onSignOut = {}, onSyncNow = {}, onRedownload = {},
+            onCheckUpdates = {}, onInstall = {}, onOpenInstaller = {}, onGithubToken = {}, bottomSpace = 24.dp,
+        )
+    }
+
+    @Test fun quickAdd() = shot("6-quick-add") {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(top = 24.dp),
+            ) { QuickAddContent(projects, today, {}, initialTitle = "Revise for the chemistry test") }
+        }
+    }
+
+    @Test fun taskForm() = shot("7-task-form") {
+        TaskForm(tasks[0].copy(notes = "Graphs from Tuesday's measurements, plus the error analysis."), projects, {}, {}, {}, inDialog = false)
+    }
+
+    @Test fun eventForm() = shot("8-event-form") {
+        EventForm(null, today, {}, {}, null, null, inDialog = false)
+    }
+
+    @Test fun eventFormEdit() = shot("8b-event-form-edit") {
+        EventForm(app.storm.core.Occurrence(events[3], events[3].start, events[3].end), today, {}, {}, {}, {}, inDialog = false)
+    }
+
+    @Test fun todayLight() {
+        captureRoboImage("build/screenshots/9-today-light.png") {
+            StormTheme(dark = false) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    WithNav(Tab.Today) {
+                        TodayContent(now, zone, tasks, events, projects, emptySet(), SyncBadge("Synced", SyncBadge.Kind.Ok),
+                            {}, {}, {}, {}, {}, {}, {}, bottom)
+                        Fab()
+                    }
+                }
+            }
+        }
+    }
+}

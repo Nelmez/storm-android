@@ -5,37 +5,42 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import app.storm.AppContainer
 import app.storm.StormApp
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    Tasks("Tasks", StormIcons.Check),
+    Today("Today", StormIcons.Sun),
+    Tasks("Tasks", StormIcons.TaskAlt),
     Calendar("Calendar", StormIcons.Calendar),
     Drive("Drive", StormIcons.Folder),
-    Settings("Settings", StormIcons.Gear),
 }
 
 class MainActivity : ComponentActivity() {
@@ -43,7 +48,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         handleShare(intent)
         val container = (application as StormApp).container
         setContent { StormTheme { StormRoot(container, sharedUri.value) { sharedUri.value = null } } }
@@ -66,15 +74,24 @@ class MainActivity : ComponentActivity() {
 fun container(): AppContainer = (LocalContext.current.applicationContext as StormApp).container
 
 @Composable
+fun BackHandlerIf(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
+
+/** Space the floating nav bar takes at the bottom (bar + gap). Lists pad by this so their last row isn't hidden. */
+val NavBarHeight = 64.dp
+val NavBarGap = 14.dp
+
+@Composable
 fun StormRoot(container: AppContainer, sharedUri: Uri?, onShareHandled: () -> Unit) {
     val account by container.settings.account.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(if (account.token == null) Tab.Settings else Tab.Tasks) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    var settingsOpen by rememberSaveable { mutableStateOf(account.token == null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     // A file shared from another app lands in the drive's top folder.
     LaunchedEffect(sharedUri) {
         val uri = sharedUri ?: return@LaunchedEffect
+        settingsOpen = false
         tab = Tab.Drive
         runCatching { container.drive.import(uri, "/") }
             .onSuccess { snackbar.showSnackbar("Added to Drive. It uploads when your Mac is reachable.") }
@@ -87,32 +104,84 @@ fun StormRoot(container: AppContainer, sharedUri: Uri?, onShareHandled: () -> Un
         container.updater.check()
         val state = container.updater.state.value
         if (state is app.storm.update.UpdateState.Available) {
-            snackbar.showSnackbar("Storm 0.1.${state.release.version} is available. Settings > Updates.")
+            val r = snackbar.showSnackbar("Storm 0.1.${state.release.version} is available", actionLabel = "Update", duration = SnackbarDuration.Long)
+            if (r == SnackbarResult.ActionPerformed) settingsOpen = true
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label) },
-                    )
-                }
+    BackHandler(settingsOpen) { settingsOpen = false }
+    BackHandler(!settingsOpen && tab != Tab.Today) { tab = Tab.Today }
+
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomSpace = navInset + NavBarHeight + NavBarGap + 88.dp
+    val fabBottom = navInset + NavBarHeight + NavBarGap + 16.dp
+    val toast: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        AnimatedContent(
+            targetState = if (settingsOpen) null else tab,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "screen",
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        ) { target ->
+            when (target) {
+                null -> SettingsScreen(bottomSpace = navInset + 32.dp, onBack = { settingsOpen = false })
+                Tab.Today -> TodayScreen(bottomSpace, fabBottom, onSettings = { settingsOpen = true },
+                    onCalendar = { tab = Tab.Calendar }, onTasks = { tab = Tab.Tasks })
+                Tab.Tasks -> TasksScreen(bottomSpace, fabBottom)
+                Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom)
+                Tab.Drive -> DriveScreen(bottomSpace, fabBottom, toast)
             }
-        },
-    ) { padding ->
-        val modifier = Modifier.padding(padding)
-        val toast: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
-        when (tab) {
-            Tab.Tasks -> TasksScreen(modifier)
-            Tab.Calendar -> CalendarScreen(modifier)
-            Tab.Drive -> DriveScreen(modifier, toast)
-            Tab.Settings -> SettingsScreen(modifier)
+        }
+        if (!settingsOpen) {
+            StormNavBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + NavBarGap))
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabBottom + 60.dp)) { data ->
+            Snackbar(
+                data, shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                actionColor = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+/** Floating pill-shaped tab bar. The selected tab grows into a tinted pill with its label. */
+@Composable
+fun StormNavBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.padding(horizontal = 24.dp),
+        shape = CircleShape,
+        color = colors.surfaceContainerHigh.copy(alpha = 0.97f),
+        shadowElevation = 16.dp,
+    ) {
+        Row(
+            Modifier.border(1.dp, colors.outlineVariant, CircleShape).height(NavBarHeight).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Tab.entries.forEach { t -> NavItem(t, t == selected) { onSelect(t) } }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (selected) colors.primary.copy(alpha = 0.18f) else Color.Transparent, label = "nav-bg")
+    val fg by animateColorAsState(if (selected) colors.primary else colors.onSurfaceVariant, label = "nav-fg")
+    Row(
+        Modifier.height(48.dp).clip(CircleShape).background(bg)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = if (selected) 16.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(tab.icon, tab.label, Modifier.size(22.dp), tint = fg)
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Text(tab.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
         }
     }
 }

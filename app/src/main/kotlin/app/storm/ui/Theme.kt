@@ -1,65 +1,130 @@
 package app.storm.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import app.storm.R
 
-// Colours come from the app icon: indigo tile (#5B6CFF to #2A1B8F) and amber bolt (#FFB020).
-// Phone-wallpaper colours are deliberately not used, so Storm looks the same on every phone.
+// Storm's look: near-black indigo surfaces, one bright indigo-violet accent taken from the app icon,
+// amber (the icon's bolt) for "attention", mint for "done". Same on every phone (no wallpaper colours).
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF9AA5FF), onPrimary = Color(0xFF14186B),
-    primaryContainer = Color(0xFF353FBF), onPrimaryContainer = Color(0xFFE0E3FF),
-    secondary = Color(0xFFFFC857), onSecondary = Color(0xFF3A2A00),
-    secondaryContainer = Color(0xFF5A4300), onSecondaryContainer = Color(0xFFFFE2A0),
-    tertiary = Color(0xFF7FDBB6), onTertiary = Color(0xFF00382A),
-    background = Color(0xFF0E0F1A), onBackground = Color(0xFFE6E7F2),
-    surface = Color(0xFF0E0F1A), onSurface = Color(0xFFE6E7F2),
-    surfaceVariant = Color(0xFF2A2C42), onSurfaceVariant = Color(0xFFB6B8CF),
-    surfaceContainerLowest = Color(0xFF0A0B14), surfaceContainerLow = Color(0xFF131422),
-    surfaceContainer = Color(0xFF181A2A), surfaceContainerHigh = Color(0xFF1F2133),
-    surfaceContainerHighest = Color(0xFF272A3F),
-    outline = Color(0xFF6E7090), outlineVariant = Color(0xFF34364F),
-    error = Color(0xFFFF8A80), onError = Color(0xFF4A0A05),
+    primary = Color(0xFF8B97FF), onPrimary = Color(0xFF0B0D3A),
+    primaryContainer = Color(0xFF262B66), onPrimaryContainer = Color(0xFFDCE0FF),
+    secondary = Color(0xFFFFB547), onSecondary = Color(0xFF3A2400),
+    secondaryContainer = Color(0xFF3D2C0C), onSecondaryContainer = Color(0xFFFFDDA6),
+    tertiary = Color(0xFF5EE0B0), onTertiary = Color(0xFF00382A),
+    tertiaryContainer = Color(0xFF0F3A2E), onTertiaryContainer = Color(0xFFB4F5DC),
+    background = Color(0xFF0B0C14), onBackground = Color(0xFFECEDF7),
+    surface = Color(0xFF0B0C14), onSurface = Color(0xFFECEDF7),
+    surfaceVariant = Color(0xFF1C1F30), onSurfaceVariant = Color(0xFF9A9DB8),
+    surfaceContainerLowest = Color(0xFF08090F), surfaceContainerLow = Color(0xFF12131D),
+    surfaceContainer = Color(0xFF161826), surfaceContainerHigh = Color(0xFF1C1F30),
+    surfaceContainerHighest = Color(0xFF24273B),
+    outline = Color(0xFF5A5D78), outlineVariant = Color(0xFF242739),
+    error = Color(0xFFFF6B6B), onError = Color(0xFF3D0707),
+    errorContainer = Color(0xFF3A1214), onErrorContainer = Color(0xFFFFC9C9),
+    inverseSurface = Color(0xFFECEDF7), inverseOnSurface = Color(0xFF161826),
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF4450E0), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0E3FF), onPrimaryContainer = Color(0xFF0D1160),
-    secondary = Color(0xFFA86B00), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFE9B8), onSecondaryContainer = Color(0xFF3A2500),
-    tertiary = Color(0xFF00796B), onTertiary = Color.White,
-    background = Color(0xFFF8F8FF), onBackground = Color(0xFF1A1B2E),
-    surface = Color(0xFFF8F8FF), onSurface = Color(0xFF1A1B2E),
-    surfaceVariant = Color(0xFFE3E4F4), onSurfaceVariant = Color(0xFF45475F),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F3FC),
-    surfaceContainer = Color(0xFFEDEDF9), surfaceContainerHigh = Color(0xFFE7E8F6),
-    surfaceContainerHighest = Color(0xFFE1E2F2),
-    outline = Color(0xFF767891), outlineVariant = Color(0xFFC8CAE0),
-    error = Color(0xFFB3261E),
+    primary = Color(0xFF4F5BEF), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE3E6FF), onPrimaryContainer = Color(0xFF11166B),
+    secondary = Color(0xFFD98300), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFEDCC), onSecondaryContainer = Color(0xFF3A2400),
+    tertiary = Color(0xFF12A57A), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD3F6E9), onTertiaryContainer = Color(0xFF00382A),
+    background = Color(0xFFF5F5FA), onBackground = Color(0xFF14151F),
+    surface = Color(0xFFF5F5FA), onSurface = Color(0xFF14151F),
+    surfaceVariant = Color(0xFFEDEDF6), onSurfaceVariant = Color(0xFF666983),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF0F0F8),
+    surfaceContainerHighest = Color(0xFFE8E8F3),
+    outline = Color(0xFFA9ABC2), outlineVariant = Color(0xFFE6E6F0),
+    error = Color(0xFFE5484D), onError = Color.White,
+    errorContainer = Color(0xFFFFE3E3), onErrorContainer = Color(0xFF5C0B0E),
 )
 
-private val base = Typography()
-private val StormTypography = base.copy(
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+/** Extra colours Material doesn't have a slot for. */
+@Immutable
+data class StormExtras(
+    val brand: Brush,
+    val brandStart: Color,
+    val brandEnd: Color,
+    val heroText: Color,
+    val dark: Boolean,
+)
+
+private val brandStart = Color(0xFF6D7BFF)
+private val brandEnd = Color(0xFF8B5CF6)
+private fun extras(dark: Boolean) = StormExtras(
+    brand = Brush.linearGradient(listOf(brandStart, brandEnd)),
+    brandStart = brandStart, brandEnd = brandEnd, heroText = Color.White, dark = dark,
+)
+
+val LocalStorm = staticCompositionLocalOf { extras(true) }
+
+val Jakarta = FontFamily(
+    Font(R.font.jakarta_regular, FontWeight.Normal),
+    Font(R.font.jakarta_medium, FontWeight.Medium),
+    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.jakarta_bold, FontWeight.Bold),
+    Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
+)
+
+private fun style(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
+    fontFamily = Jakarta, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.em,
+)
+
+private val StormTypography = Typography(
+    displayLarge = style(48, 54, FontWeight.ExtraBold, -0.03),
+    displayMedium = style(40, 46, FontWeight.ExtraBold, -0.03),
+    displaySmall = style(34, 40, FontWeight.ExtraBold, -0.025),
+    headlineLarge = style(30, 36, FontWeight.ExtraBold, -0.025),
+    headlineMedium = style(26, 32, FontWeight.ExtraBold, -0.02),
+    headlineSmall = style(22, 28, FontWeight.Bold, -0.015),
+    titleLarge = style(19, 25, FontWeight.Bold, -0.01),
+    titleMedium = style(16, 22, FontWeight.SemiBold, -0.005),
+    titleSmall = style(14, 20, FontWeight.SemiBold),
+    bodyLarge = style(16, 23, FontWeight.Medium),
+    bodyMedium = style(14, 20, FontWeight.Medium),
+    bodySmall = style(12, 17, FontWeight.Medium),
+    labelLarge = style(14, 20, FontWeight.SemiBold),
+    labelMedium = style(12, 16, FontWeight.SemiBold, 0.01),
+    labelSmall = style(11, 14, FontWeight.Bold, 0.06),
+)
+
+private val StormShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable
-fun StormTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
-        typography = StormTypography,
-        content = content,
-    )
+fun StormTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalStorm provides extras(dark)) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            typography = StormTypography,
+            shapes = StormShapes,
+            content = content,
+        )
+    }
 }
 
 /** Parses Hub's "#3b82f6" project colours. */
