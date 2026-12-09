@@ -199,8 +199,9 @@ fun CalendarContent(
                 }
             }
         }
-        if (dayEvents.isEmpty()) item {
-            EmptyState(StormIcons.Calendar, "Nothing planned", "A free day. Tap + to add an event.")
+        if (timed.isEmpty()) item {
+            if (allDay.isEmpty()) EmptyState(StormIcons.Calendar, "Nothing planned", "A free day. Tap + to add an event.")
+            else EmptyState(StormIcons.Clock, "No timed events", "Tap + to add something with a time.")
         }
         // The "now" line sits between the last event that started and the next one.
         val showNow = selected == today
