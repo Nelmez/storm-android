@@ -143,7 +143,7 @@ fun SettingsContent(
                 Spacer(Modifier.height(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BrandButton("Sync now", onSyncNow, Modifier.fillMaxWidth(), enabled = !sync.running, icon = StormIcons.Sync)
-                    SoftButton("Download everything again", onRedownload, Modifier.fillMaxWidth().height(50.dp), enabled = !sync.running, icon = StormIcons.Download)
+                    SoftButton("Re-download all", onRedownload, Modifier.fillMaxWidth().height(50.dp), enabled = !sync.running, icon = StormIcons.Download)
                 }
             }
         }
