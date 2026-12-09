@@ -41,8 +41,12 @@ android {
 
     buildTypes {
         debug { stormSigning?.let { signingConfig = it } }
+        // The phone gets the release build: R8-optimised and not debuggable, which makes Compose several times
+        // faster than the debug build (that's what made tab switching laggy before v0.1.29).
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             stormSigning?.let { signingConfig = it }
         }
     }
@@ -53,6 +57,8 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    lint { checkReleaseBuilds = false }
 
     // Screenshot tests (Robolectric + Roborazzi) need the real resources, fonts included.
     testOptions {
@@ -83,6 +89,8 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.play.wearable)
     implementation(libs.coroutines.play.services)
+    implementation(libs.glance.appwidget)
+    implementation(libs.glance.material3)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

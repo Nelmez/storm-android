@@ -10,7 +10,10 @@ import app.storm.core.SyncOutcome
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as StormApp
-        return when (app.container.sync.syncNow()) {
+        val outcome = app.container.sync.syncNow()
+        // Keep the next week of reminders topped up even if the app hasn't been opened for days.
+        runCatching { app.container.reminders.rescheduleNow() }
+        return when (outcome) {
             is SyncOutcome.Done, is SyncOutcome.Offline, SyncOutcome.SignedOut, SyncOutcome.Unauthorized -> Result.success()
         }
     }

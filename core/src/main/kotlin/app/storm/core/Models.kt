@@ -1,8 +1,10 @@
 package app.storm.core
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -18,9 +20,17 @@ object Collections {
     const val TASKS = "tasks"
     const val EVENTS = "events"
     const val FILES = "files"
+    const val SUBJECTS = "subjects"
+    const val LESSONS = "lessons"
 
     /** Pull order from SYNC-SPEC.md. */
-    val SYNCED = listOf(PROJECTS, FOLDERS, TASKS, EVENTS, FILES)
+    val SYNCED = listOf(PROJECTS, FOLDERS, SUBJECTS, LESSONS, TASKS, EVENTS, FILES)
+
+    /**
+     * Collections added by a later server migration (1765300000_storm_timetable.js). If the server doesn't have
+     * them yet, sync skips them instead of failing, and reports them as missing.
+     */
+    val OPTIONAL = setOf(SUBJECTS, LESSONS)
 }
 
 fun JsonObject.isDeleted(): Boolean = optStr("deleted") != null
@@ -47,7 +57,12 @@ data class Task(
     val due: Instant?,
     val priority: Priority,
     val project: String?,
+    /** Subject id when this task is homework. */
+    val subject: String? = null,
+    val subtasks: List<Subtask> = emptyList(),
 ) {
+    val subtasksDone: Int get() = subtasks.count { it.done }
+
     companion object {
         fun from(j: JsonObject) = Task(
             id = j.str("id"),
@@ -57,6 +72,8 @@ data class Task(
             due = j.date("due"),
             priority = runCatching { Priority.valueOf(j.str("priority")) }.getOrDefault(Priority.medium),
             project = j.optStr("project"),
+            subject = j.optStr("subject"),
+            subtasks = Subtask.listFrom(j.arr("subtasks")),
         )
 
         /** Spec: due dates are date-only, stored at local noon so they land on the same day nearby. */
@@ -123,7 +140,17 @@ data class DriveFile(
     val storedName: String,
     val size: Long?,
     val collectionId: String,
+    /** Hex SHA-256 of the bytes (photo and folder backup use it to skip duplicates). Empty when unknown. */
+    val sha256: String = "",
+    /** When a backed-up photo or video was taken. */
+    val takenAt: Instant? = null,
+    /** Device that backed it up ("Galaxy S25", "MacBook"); empty for normal uploads. */
+    val source: String = "",
+    val created: Instant? = null,
 ) {
+    val isImage: Boolean get() = name.substringAfterLast('.', "").lowercase() in DriveKinds.IMAGE
+    val isVideo: Boolean get() = name.substringAfterLast('.', "").lowercase() in DriveKinds.VIDEO
+
     companion object {
         fun from(j: JsonObject) = DriveFile(
             id = j.str("id"),
@@ -132,6 +159,59 @@ data class DriveFile(
             storedName = j.str("file"),
             size = j.long("size"),
             collectionId = j.str("collectionId"),
+            sha256 = j.str("sha256"),
+            takenAt = j.date("takenAt"),
+            source = j.str("source"),
+            created = j.date("created"),
         )
+    }
+}
+
+object DriveKinds {
+    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "dng")
+    val VIDEO = setOf("mp4", "mov", "m4v", "3gp", "webm", "mkv")
+    /** Extensions PocketBase can make thumbnails of (?thumb=320x320). */
+    val THUMBABLE = setOf("jpg", "jpeg", "png", "gif", "webp")
+}
+
+/** One checklist item inside a task. Stored as a JSON array in the task's `subtasks` field. */
+data class Subtask(val id: String, val title: String, val done: Boolean) {
+    fun toJson(): JsonObject = jsonOf("id" to id, "title" to title, "done" to done)
+
+    companion object {
+        fun new(title: String) = Subtask(StormId.make(), title, false)
+
+        fun listFrom(a: JsonArray?): List<Subtask> = a?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val title = o.str("title")
+            if (title.isBlank()) null else Subtask(o.optStr("id") ?: StormId.make(), title, o.bool("done"))
+        } ?: emptyList()
+
+        fun toJson(list: List<Subtask>): JsonArray = JsonArray(list.map { it.toJson() })
+    }
+}
+
+/** A school subject (timetable). */
+data class Subject(val id: String, val name: String, val color: String, val teacher: String, val room: String) {
+    companion object {
+        fun from(j: JsonObject) = Subject(
+            id = j.str("id"), name = j.str("name"), color = j.optStr("color") ?: "#4c57ae",
+            teacher = j.str("teacher"), room = j.str("room"),
+        )
+    }
+}
+
+/** One weekly lesson: [weekday] at local wall-clock [start]..[end]. [room] overrides the subject's room. */
+data class Lesson(val id: String, val subject: String, val weekday: DayOfWeek, val start: LocalTime, val end: LocalTime, val room: String) {
+    companion object {
+        fun from(j: JsonObject): Lesson? {
+            val day = j.int("weekday")?.takeIf { it in 1..7 } ?: return null
+            val start = parseTime(j.str("start")) ?: return null
+            val end = parseTime(j.str("end"))?.takeIf { it > start } ?: start.plusMinutes(45)
+            return Lesson(j.str("id"), j.str("subject"), DayOfWeek.of(day), start, end, j.str("room"))
+        }
+
+        fun parseTime(s: String): LocalTime? = runCatching { LocalTime.parse(s.trim().padStart(5, '0')) }.getOrNull()
+        fun formatTime(t: LocalTime): String = "%02d:%02d".format(t.hour, t.minute)
     }
 }

@@ -36,11 +36,11 @@ jobs:
         run: ./gradlew :core:test
       - name: Watch tests
         run: ./gradlew :wear:testDebugUnitTest --tests 'app.storm.watch.AgendaTest'
-      - name: Build debug APKs (phone and watch)
-        run: ./gradlew :app:assembleDebug :wear:assembleDebug -PversionCode=${{ github.run_number }}
+      - name: Build APKs (phone release, watch debug)
+        run: ./gradlew :app:assembleRelease :wear:assembleDebug -PversionCode=${{ github.run_number }}
       - name: Name the APKs
         run: |
-          cp app/build/outputs/apk/debug/*.apk storm-debug.apk
+          cp app/build/outputs/apk/release/*.apk storm-debug.apk  # name kept: installed apps look for this asset
           cp wear/build/outputs/apk/debug/*.apk storm-wear.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -56,7 +56,7 @@ jobs:
           tag="v0.1.${{ github.run_number }}"
           gh release create "$tag" storm-debug.apk storm-wear.apk \
             --title "Storm Android $tag" \
-            --notes "Debug build of commit ${GITHUB_SHA::7}. Install storm-debug.apk on your phone and storm-wear.apk on your watch." \
+            --notes "Optimised build of commit ${GITHUB_SHA::7}. Install storm-debug.apk on your phone and storm-wear.apk on your watch." \
             --latest
 
   # Renders every screen with sample data (Robolectric + Roborazzi, no phone needed) and pushes the PNGs

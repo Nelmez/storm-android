@@ -4,16 +4,22 @@ import app.storm.core.CalendarEvent
 import app.storm.core.Collections
 import app.storm.core.DriveFile
 import app.storm.core.Folder
+import app.storm.core.Lesson
+import app.storm.core.Subject
 import app.storm.core.Project
 import app.storm.core.Task
 import app.storm.core.isDeleted
 import app.storm.sync.SyncController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 
 /** What the screens read and write. Reads come only from the local database (local-first). */
-class Repository(private val dao: StormDao, private val sync: SyncController) {
+class Repository(private val dao: StormDao, private val sync: SyncController, scope: CoroutineScope) {
 
     private fun live(collection: String): Flow<List<JsonObject>> =
         dao.observe(collection).map { rows -> rows.map { RoomLocalStore.parse(it.json) }.filterNot { it.isDeleted() } }
@@ -23,10 +29,24 @@ class Repository(private val dao: StormDao, private val sync: SyncController) {
     val events: Flow<List<CalendarEvent>> = live(Collections.EVENTS).map { l -> l.mapNotNull(CalendarEvent::from) }
     val folders: Flow<List<Folder>> = live(Collections.FOLDERS).map { l -> l.map(Folder::from) }
     val files: Flow<List<DriveFile>> = live(Collections.FILES).map { l -> l.map(DriveFile::from) }
+    val subjects: Flow<List<Subject>> = live(Collections.SUBJECTS).map { l -> l.map(Subject::from).sortedBy { it.name.lowercase() } }
+    val lessons: Flow<List<Lesson>> = live(Collections.LESSONS).map { l -> l.mapNotNull(Lesson::from) }
 
     /** Ids of records with unsent changes, so the UI can mark them "waiting to sync". */
     val pendingIds: Flow<Set<String>> = dao.observeOutbox().map { ops -> ops.map { it.recordId }.toSet() }
     val pendingCount: Flow<Int> = dao.observeOutbox().map { it.size }
+
+    // Hot copies for the screens: kept up to date in the background, so switching tabs shows data on the
+    // first frame instead of re-querying and flashing an empty list. Other code keeps using the cold flows above.
+    val tasksState: StateFlow<List<Task>> = tasks.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val eventsState: StateFlow<List<CalendarEvent>> = events.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val projectsState: StateFlow<List<Project>> = projects.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val foldersState: StateFlow<List<Folder>> = folders.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val filesState: StateFlow<List<DriveFile>> = files.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val subjectsState: StateFlow<List<Subject>> = subjects.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val lessonsState: StateFlow<List<Lesson>> = lessons.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val pendingIdsState: StateFlow<Set<String>> = pendingIds.stateIn(scope, SharingStarted.Eagerly, emptySet())
+    val pendingCountState: StateFlow<Int> = pendingCount.stateIn(scope, SharingStarted.Eagerly, 0)
 
     suspend fun create(collection: String, fields: JsonObject, filePath: String? = null, id: String? = null): String {
         val newId = if (id == null) sync.engine.create(collection, fields, filePath)

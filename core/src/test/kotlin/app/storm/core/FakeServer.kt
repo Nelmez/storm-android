@@ -11,19 +11,22 @@ class FakeServer : PocketBaseApi {
     private var clockMs = 1_765_000_000_000L
     var sameTimestamp = false // make every write share one `updated`, to test the (updated, id) cursor
     val calls = mutableListOf<String>()
+    /** Collections this server doesn't have (its migration wasn't applied): every call on them is a 404. */
+    val missingCollections = mutableSetOf<String>()
 
     private fun stamp(): String {
         if (!sameTimestamp) clockMs += 1
         return PbDate.format(java.time.Instant.ofEpochMilli(clockMs))
     }
 
-    private fun check() {
+    private fun check(collection: String? = null) {
         if (!online) throw IOException("unreachable")
         rejectStatus?.let { throw ApiException(it, "rejected") }
+        if (collection in missingCollections) throw ApiException(404, "Missing collection context.")
     }
 
     override suspend fun update(collection: String, id: String, body: JsonObject, file: FilePart?): JsonObject {
-        check(); calls += "PATCH $collection/$id"
+        check(collection); calls += "PATCH $collection/$id"
         val table = tables.getOrPut(collection) { linkedMapOf() }
         val current = table[id] ?: throw ApiException(404, "not found")
         val next = current + body + jsonOf("updated" to stamp()) + fileField(file)
@@ -32,7 +35,7 @@ class FakeServer : PocketBaseApi {
     }
 
     override suspend fun create(collection: String, body: JsonObject, file: FilePart?): JsonObject {
-        check(); calls += "POST $collection/${body.str("id")}"
+        check(collection); calls += "POST $collection/${body.str("id")}"
         val table = tables.getOrPut(collection) { linkedMapOf() }
         val t = stamp()
         val rec = body + jsonOf("collectionId" to "col_$collection", "collectionName" to collection, "created" to t, "updated" to t) + fileField(file)
@@ -44,7 +47,7 @@ class FakeServer : PocketBaseApi {
 
     /** Understands only the cursor filter the engine sends. */
     override suspend fun list(collection: String, filter: String?, sort: String, perPage: Int): List<JsonObject> {
-        check(); calls += "LIST $collection"
+        check(collection); calls += "LIST $collection"
         val all = tables[collection]?.values?.sortedWith(compareBy({ it.str("updated") }, { it.str("id") })) ?: return emptyList()
         val after = if (filter == null) all else {
             val m = Regex("updated > '([^']*)' \\|\\| \\(updated = '[^']*' && id > '([^']*)'\\)").find(filter)!!

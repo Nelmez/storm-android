@@ -21,9 +21,18 @@ import java.io.File
  *  - new uploads are copied to filesDir/pending-uploads/<recordId>/<name> so they survive restarts and offline days;
  *  - downloads are cached in cacheDir/drive/<recordId>/<storedName> (Android may clear this when space runs low).
  */
-class DriveFiles(private val context: Context, private val repo: Repository, private val sync: SyncController) {
+class DriveFiles(
+    private val context: Context,
+    private val repo: Repository,
+    private val sync: SyncController,
+    val offline: OfflineFiles,
+) {
     private val pendingRoot = File(context.filesDir, "pending-uploads")
     private val cacheRoot = File(context.cacheDir, "drive")
+
+    init {
+        offline.pendingCopy = { id -> File(pendingRoot, id).listFiles()?.firstOrNull() }
+    }
 
     /** Copies a picked or shared file into Storm and queues the upload. */
     suspend fun import(uri: Uri, folderPath: String): String = withContext(Dispatchers.IO) {
@@ -43,6 +52,7 @@ class DriveFiles(private val context: Context, private val repo: Repository, pri
     /** A local copy of the file, downloading it first if needed. */
     suspend fun localCopy(file: DriveFile): File = withContext(Dispatchers.IO) {
         File(pendingRoot, file.id).listFiles()?.firstOrNull()?.let { return@withContext it }
+        offline.copyOf(file)?.let { return@withContext it }
         val cached = File(File(cacheRoot, file.id), safeName(file.storedName.ifEmpty { file.name }))
         if (cached.exists()) return@withContext cached
         val api = sync.api() ?: error("Sign in to download files")
@@ -52,7 +62,7 @@ class DriveFiles(private val context: Context, private val repo: Repository, pri
     }
 
     fun isAvailableOffline(file: DriveFile): Boolean =
-        File(pendingRoot, file.id).exists() || File(File(cacheRoot, file.id), safeName(file.storedName.ifEmpty { file.name })).exists()
+        File(pendingRoot, file.id).exists() || offline.copyOf(file) != null || File(File(cacheRoot, file.id), safeName(file.storedName.ifEmpty { file.name })).exists()
 
     /** An intent that opens the file in whichever app handles its type. */
     fun viewIntent(local: File, displayName: String): Intent {
@@ -66,6 +76,8 @@ class DriveFiles(private val context: Context, private val repo: Repository, pri
     fun forget(id: String) {
         File(pendingRoot, id).deleteRecursively()
         File(cacheRoot, id).deleteRecursively()
+        offline.forget(id)
+        offline.setFilePinned(id, false)
     }
 
     private fun displayName(uri: Uri): String? =

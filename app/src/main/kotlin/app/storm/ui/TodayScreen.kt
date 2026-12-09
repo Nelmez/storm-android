@@ -20,8 +20,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
+import app.storm.core.Forecast
+import app.storm.core.WeatherHour
 import app.storm.core.Occurrence
+import app.storm.core.Lesson
 import app.storm.core.Project
+import app.storm.core.Subject
+import app.storm.core.Timetable
 import app.storm.core.Task
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -39,17 +44,29 @@ fun SyncBadge.color(): Color = when (kind) {
 }
 
 @Composable
-fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit) {
+fun TodayScreen(
+    bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit, onTimetable: () -> Unit = onCalendar,
+    onSearch: () -> Unit = {}, quickAddRequest: Int = 0, onQuickAddHandled: () -> Unit = {},
+) {
     val c = container()
-    val tasks by c.repo.tasks.collectAsState(initial = emptyList())
-    val events by c.repo.events.collectAsState(initial = emptyList())
-    val projects by c.repo.projects.collectAsState(initial = emptyList())
-    val pending by c.repo.pendingIds.collectAsState(initial = emptySet())
+    val tasks by c.repo.tasksState.collectAsState()
+    val events by c.repo.eventsState.collectAsState()
+    val projects by c.repo.projectsState.collectAsState()
+    val subjects by c.repo.subjectsState.collectAsState()
+    val lessons by c.repo.lessonsState.collectAsState()
+    val pending by c.repo.pendingIdsState.collectAsState()
     val sync by c.sync.state.collectAsState()
-    val pendingCount by c.repo.pendingCount.collectAsState(initial = 0)
+    val pendingCount by c.repo.pendingCountState.collectAsState()
     val account by c.settings.account.collectAsState()
     val taskActions = rememberTaskActions()
     val eventActions = rememberEventActions()
+    val forecast by c.weather.forecast.collectAsState()
+    val weatherPrefs by c.weather.settings.collectAsState()
+
+    // The quick-add widget opens the app straight into the new-task sheet.
+    LaunchedEffect(quickAddRequest) {
+        if (quickAddRequest > 0) { taskActions.add(); onQuickAddHandled() }
+    }
 
     val badge = when {
         account.token == null -> SyncBadge("Not signed in", SyncBadge.Kind.Problem)
@@ -68,13 +85,15 @@ fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalend
             onOpenEvent = { eventActions.editing = it },
             onSettings = onSettings, onCalendar = onCalendar, onTasks = onTasks,
             bottomSpace = bottomSpace,
+            subjects = subjects, lessons = lessons, onTimetable = onTimetable,
+            forecast = forecast, placeName = weatherPrefs.place.name, onSearch = onSearch,
         )
-        GradientFab(
+        StormFab(
             StormIcons.Add, "New task", onClick = taskActions.add,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
     }
-    TaskDialogs(taskActions, projects)
+    TaskDialogs(taskActions, projects, subjects)
     EventDialogs(eventActions)
 }
 
@@ -95,6 +114,12 @@ fun TodayContent(
     onCalendar: () -> Unit,
     onTasks: () -> Unit,
     bottomSpace: Dp,
+    subjects: List<Subject> = emptyList(),
+    lessons: List<Lesson> = emptyList(),
+    onTimetable: () -> Unit = onCalendar,
+    forecast: Forecast? = null,
+    placeName: String = "",
+    onSearch: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val today = now.toLocalDate()
@@ -110,6 +135,8 @@ fun TodayContent(
     val next = upcoming.firstOrNull()
     val projectById = projects.associateBy { it.id }
     val colorByProject = projects.associate { it.id to parseHex(it.color) }
+    val subjectById = subjects.associateBy { it.id }
+    val todaysLessons = Timetable.lessonsOn(lessons, today)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
         item {
@@ -117,10 +144,15 @@ fun TodayContent(
                 greeting(now.hour), eyebrow = today.format(longDayFormat),
                 below = { StatusChip(badge.text, badge.color(), onClick = onSettings) },
             ) {
+                CircleButton(StormIcons.Search, "Search", onSearch)
+                Spacer(Modifier.width(8.dp))
                 CircleButton(StormIcons.Gear, "Settings", onSettings)
             }
         }
-        item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, onTasks) }
+        item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, timed.size, onTasks) }
+        if (forecast?.now(nowI) != null) item {
+            WeatherCard(forecast, placeName, nowI, zone, Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp), onClick = onCalendar)
+        }
 
         item { SectionTitle("Next up") { TextLink("Calendar", onCalendar) } }
         item {
@@ -131,12 +163,12 @@ fun TodayContent(
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text(if (timed.isEmpty()) "No events today" else "That's all for today", style = MaterialTheme.typography.titleSmall)
-                            Text("Your evening is free.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            Text(if (timed.isEmpty()) "Nothing on the calendar." else "Nothing else on the calendar.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
                 }
             } else {
-                NextUpCard(next, colorByProject[next.event.project] ?: colors.primary, zone, nowI) { onOpenEvent(next) }
+                NextUpCard(next, colorByProject[next.event.project] ?: colors.primary, zone, nowI, forecast.forEvent(next.start, false, zone)) { onOpenEvent(next) }
             }
         }
         val later = upcoming.drop(1)
@@ -144,14 +176,20 @@ fun TodayContent(
             Column(Modifier.padding(top = 10.dp)) {
                 later.take(4).forEach { o ->
                     TimelineEvent(o, colorByProject[o.event.project] ?: colors.primary, o.event.project?.let { projectById[it]?.name }, zone,
-                        isNow = o.start <= nowI, isPast = false) { onOpenEvent(o) }
+                        isNow = o.start <= nowI, isPast = false, weather = forecast.forEvent(o.start, false, zone)) { onOpenEvent(o) }
                 }
             }
         }
 
+        if (todaysLessons.isNotEmpty()) {
+            val left = todaysLessons.count { it.end > now.toLocalTime() }
+            item { SectionTitle("Lessons", count = left.takeIf { it > 0 }) { TextLink("Timetable", onTimetable) } }
+            item { TodayLessonsCard(todaysLessons, subjectById, now, onTimetable, Modifier.padding(horizontal = ScreenPadding)) }
+        }
+
         if (overdue.isNotEmpty()) {
             item { SectionTitle("Overdue", color = colors.error, count = overdue.size) }
-            item { TaskCard(overdue, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding)) }
+            item { TaskCard(overdue, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding), subjectById) }
         }
         item { SectionTitle("Today's tasks", count = todays.size.takeIf { it > 0 }) { TextLink("All tasks", onTasks) } }
         item {
@@ -166,7 +204,7 @@ fun TodayContent(
                         }
                     }
                 }
-            } else TaskCard(todays, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding))
+            } else TaskCard(todays, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding), subjectById)
         }
     }
 }
@@ -179,50 +217,51 @@ private fun TextLink(text: String, onClick: () -> Unit) {
     )
 }
 
+/** Headline for the summary card: tasks first, then events, "Nothing planned" only when both are empty. */
+fun todayHeadline(open: Int, done: Int, eventsLeft: Int, eventsTotal: Int): String {
+    fun events(n: Int) = if (n == 1) "1 event" else "$n events"
+    return when {
+        open == 1 -> "1 task left"
+        open > 1 -> "$open tasks left"
+        done > 0 && eventsLeft > 0 -> "Tasks done, ${events(eventsLeft)} to go"
+        done > 0 -> "All done for today"
+        eventsLeft > 0 && eventsLeft == eventsTotal -> "${events(eventsLeft)} today"
+        eventsLeft > 0 -> "${events(eventsLeft)} left today"
+        eventsTotal > 0 -> "Done for the day"
+        else -> "Nothing planned"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeroCard(open: Int, done: Int, overdue: Int, events: Int, onClick: () -> Unit) {
-    val brand = LocalStorm.current
+private fun HeroCard(open: Int, done: Int, overdue: Int, eventsLeft: Int, eventsTotal: Int, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val total = open + done
     val progress = if (total == 0) 0f else done.toFloat() / total
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).clip(shape)
-            .background(brand.brand)
-            .drawBehind {
-                // Soft light blobs for depth.
-                val r1 = 120.dp.toPx()
-                val c1 = Offset(size.width - 24.dp.toPx(), 0f)
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), center = c1, radius = r1), r1, c1)
-                val r2 = 110.dp.toPx()
-                val c2 = Offset(0f, size.height)
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFB547).copy(alpha = 0.30f), Color.Transparent), center = c2, radius = r2), r2, c2)
-            }
-            .clickable(onClick = onClick),
+    StormCard(
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), onClick = onClick,
+        color = colors.primaryContainer, shape = RoundedCornerShape(28.dp), padding = PaddingValues(20.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("TODAY", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    when {
-                        total == 0 -> "A clear day"
-                        open == 0 -> "All done"
-                        open == 1 -> "1 task left"
-                        else -> "$open tasks left"
-                    },
-                    style = MaterialTheme.typography.headlineMedium, color = Color.White,
-                )
+                Text("Today", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
+                Spacer(Modifier.height(4.dp))
+                Text(todayHeadline(open, done, eventsLeft, eventsTotal), style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HeroTag(if (events == 1) "1 event" else "$events events")
-                    if (overdue > 0) HeroTag("$overdue overdue", Color(0xFFFFD08A))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when {
+                        total > 0 -> HeroTag(if (eventsTotal == 1) "1 event" else "$eventsTotal events")
+                        eventsTotal > 0 -> HeroTag("No tasks due")
+                        else -> HeroTag("No tasks or events")
+                    }
+                    if (overdue > 0) HeroTag("$overdue overdue", colors.error)
                 }
             }
-            Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                ProgressRing(progress, Modifier.fillMaxSize(), stroke = 9.dp, track = Color.White.copy(alpha = 0.22f), color = Color.White)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                    Text("done", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+            if (total > 0) {
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                    ProgressRing(progress, Modifier.fillMaxSize(), stroke = 6.dp, track = colors.onPrimaryContainer.copy(alpha = 0.15f), color = colors.primary)
+                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
                 }
             }
         }
@@ -230,16 +269,22 @@ private fun HeroCard(open: Int, done: Int, overdue: Int, events: Int, onClick: (
 }
 
 @Composable
-private fun HeroTag(text: String, color: Color = Color.White) {
-    Text(
-        text, style = MaterialTheme.typography.labelMedium, color = color,
-        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
-    )
+private fun HeroTag(text: String, dot: Color? = null) {
+    val c = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(7.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = c)
+    }
 }
 
 @Composable
-private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.time.Instant, onClick: () -> Unit) {
+private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.time.Instant, weather: WeatherHour?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val start = occ.start.atZone(zone).toLocalTime()
     val end = occ.end.atZone(zone).toLocalTime()
@@ -266,6 +311,10 @@ private fun NextUpCard(occ: Occurrence, color: Color, zone: ZoneId, now: java.ti
                 Spacer(Modifier.height(2.dp))
                 Text(occ.event.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${start.format(timeFormat)} – ${end.format(timeFormat)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (weather != null) {
+                WeatherTag(weather)
+                Spacer(Modifier.width(4.dp))
             }
             Icon(StormIcons.Right, null, tint = colors.onSurfaceVariant)
         }

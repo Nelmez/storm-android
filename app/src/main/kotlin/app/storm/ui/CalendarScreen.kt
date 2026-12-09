@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
+import app.storm.core.Forecast
+import app.storm.core.WeatherHour
 import app.storm.core.Collections
 import app.storm.core.Frequency
 import app.storm.core.Occurrence
@@ -57,15 +59,24 @@ fun List<Occurrence>.onDay(day: LocalDate, zone: ZoneId): List<Occurrence> {
 fun Occurrence.repeats() = event.recurrence?.frequency?.let { it != Frequency.none } == true
 
 @Composable
-fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp) {
+fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp, mode: CalendarMode = CalendarMode.Calendar, onMode: (CalendarMode) -> Unit = {}) {
+    androidx.compose.animation.Crossfade(mode, label = "calendar-mode") { m ->
+        if (m == CalendarMode.Timetable) TimetableScreen(bottomSpace, fabBottom, onMode)
+        else EventsCalendarScreen(bottomSpace, fabBottom, onMode)
+    }
+}
+
+@Composable
+private fun EventsCalendarScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (CalendarMode) -> Unit) {
     val c = container()
-    val events by c.repo.events.collectAsState(initial = emptyList())
-    val projects by c.repo.projects.collectAsState(initial = emptyList())
+    val events by c.repo.eventsState.collectAsState()
+    val projects by c.repo.projectsState.collectAsState()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
     var selectedEpoch by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     val selected = LocalDate.ofEpochDay(selectedEpoch)
     val events2 = rememberEventActions()
+    val forecast by c.weather.forecast.collectAsState()
 
     Box(Modifier.fillMaxSize()) {
         CalendarContent(
@@ -73,8 +84,10 @@ fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp) {
             onSelect = { selectedEpoch = it.toEpochDay() },
             onOpen = { events2.editing = it },
             bottomSpace = bottomSpace,
+            onMode = onMode,
+            forecast = forecast,
         )
-        GradientFab(
+        StormFab(
             StormIcons.Add, "New event", onClick = { events2.addingOn = selected },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
@@ -132,6 +145,8 @@ fun CalendarContent(
     onSelect: (LocalDate) -> Unit,
     onOpen: (Occurrence) -> Unit,
     bottomSpace: Dp,
+    onMode: ((CalendarMode) -> Unit)? = null,
+    forecast: Forecast? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -147,6 +162,7 @@ fun CalendarContent(
             ScreenHeader(
                 selected.month.getDisplayName(JTextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.uppercase() },
                 eyebrow = "${selected.year} · Week ${selected.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
+                below = onMode?.let { m -> { CalendarModeSwitch(CalendarMode.Calendar, m) } },
             ) {
                 if (weekStart != today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) {
                     SoftButton("Today", { onSelect(today) }, Modifier.height(44.dp))
@@ -176,6 +192,10 @@ fun CalendarContent(
                 else -> selected.dayOfWeek.getDisplayName(JTextStyle.FULL, Locale.getDefault())
             }
             SectionTitle(label, count = dayEvents.size.takeIf { it > 0 }) {
+                forecast.forDay(selected)?.let {
+                    WeatherDayTag(it)
+                    Text("  ·  ", style = MaterialTheme.typography.bodyMedium, color = colors.outline)
+                }
                 Text(selected.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
@@ -214,7 +234,8 @@ fun CalendarContent(
             }
             item(key = occ.key) {
                 TimelineEvent(occ, colorByProject[occ.event.project] ?: colors.primary, occ.event.project?.let { projectName[it] }, zone,
-                    isNow = showNow && occ.start <= nowInstant && occ.end > nowInstant, isPast = occ.end < nowInstant) { onOpen(occ) }
+                    isNow = showNow && occ.start <= nowInstant && occ.end > nowInstant, isPast = occ.end < nowInstant,
+                    weather = forecast.forEvent(occ.start, false, zone)) { onOpen(occ) }
             }
         }
         if (showNow && !nowShown && timed.isNotEmpty()) item(key = "now") { NowLine(now.toLocalTime()) }
@@ -224,30 +245,29 @@ fun CalendarContent(
 @Composable
 private fun DayCell(day: LocalDate, isSelected: Boolean, isToday: Boolean, dots: List<Color>, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val brand = LocalStorm.current
     Column(
-        modifier.padding(horizontal = 3.dp).clip(RoundedCornerShape(18.dp))
-            .then(if (isSelected) Modifier.background(brand.brand) else Modifier)
+        modifier.padding(horizontal = 3.dp).clip(RoundedCornerShape(16.dp))
+            .then(if (isSelected) Modifier.background(colors.primary) else Modifier)
             .clickable(onClick = onClick).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             day.dayOfWeek.getDisplayName(JTextStyle.SHORT, Locale.getDefault()).take(3).uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) Color.White.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1,
+            color = if (isSelected) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             day.dayOfMonth.toString(), style = MaterialTheme.typography.titleLarge,
             color = when {
-                isSelected -> Color.White
+                isSelected -> colors.onPrimary
                 isToday -> colors.primary
                 else -> colors.onSurface
             },
         )
         Spacer(Modifier.height(6.dp))
         Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            dots.forEach { Box(Modifier.size(5.dp).background(if (isSelected) Color.White else it, CircleShape)) }
+            dots.forEach { Box(Modifier.size(5.dp).background(if (isSelected) colors.onPrimary else it, CircleShape)) }
         }
     }
 }
@@ -263,7 +283,7 @@ private fun NowLine(time: LocalTime) {
 }
 
 @Composable
-fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId, isNow: Boolean, isPast: Boolean, onClick: () -> Unit) {
+fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId, isNow: Boolean, isPast: Boolean, weather: WeatherHour? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val start = occ.start.atZone(zone).toLocalTime()
     val end = occ.end.atZone(zone).toLocalTime()
@@ -310,6 +330,7 @@ fun TimelineEvent(occ: Occurrence, color: Color, project: String?, zone: ZoneId,
                         }
                     }
                 }
+                if (weather != null && !isPast) WeatherTag(weather, Modifier.padding(top = 12.dp, end = 14.dp))
             }
         }
     }
@@ -403,7 +424,7 @@ fun EventForm(
                     Pill(label, m in reminders, { reminders = if (m in reminders) reminders - m else reminders + m })
                 }
             }
-            Text("Reminders sync with the Mac. Phone notifications come in a later version.", style = MaterialTheme.typography.bodySmall,
+            Text("Pick none to use the default from Settings.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FormSection(StormIcons.Notes, "Notes") {

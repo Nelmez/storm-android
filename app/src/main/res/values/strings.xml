@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Storm</string>
+    <string name="widget_agenda_name">Storm today</string>
+    <string name="widget_agenda_description">Today\'s events and tasks, with the weather</string>
+    <string name="widget_quick_add_name">Storm quick add</string>
+    <string name="widget_quick_add_description">Add a task or search in one tap</string>
 </resources>

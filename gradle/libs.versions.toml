@@ -18,6 +18,7 @@ work = "2.11.0"          # guess: newest stable not confirmed, Android Studio wi
 junit = "4.13.2"
 roborazzi = "1.81.0"     # screenshot tests (checked 2026-12-09 on Maven Central)
 robolectric = "4.18.1"
+glance = "1.2.0"         # home screen widgets (latest stable, checked 2026-12-09 on developer.android.com)
 # Wear OS (checked 2026-12-09 on developer.android.com release notes)
 wearCompose = "1.7.2"
 wearTiles = "1.6.2"
@@ -46,6 +47,8 @@ navigation-compose = { module = "androidx.navigation:navigation-compose", versio
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

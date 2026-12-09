@@ -40,15 +40,24 @@ fun allFolderPaths(folders: List<Folder>, files: List<DriveFile>): Set<String> =
         .flatMap { p -> generateSequence(norm(p)) { if (it == "/") null else parentOf(it) }.toList() }
         .toSet()
 
-data class FileUi(val file: DriveFile, val pending: Boolean, val offline: Boolean)
+data class FileUi(val file: DriveFile, val pending: Boolean, val offline: Boolean, val pinned: Boolean = false, val downloading: Boolean = false)
+
+/** The Photos entry on Drive's front page. */
+data class PhotosSummary(val count: Int, val backupOn: Boolean, val line: String)
 
 @Composable
 fun DriveScreen(bottomSpace: Dp, fabBottom: Dp, toast: (String) -> Unit) {
     val c = container()
     val context = LocalContext.current
-    val files by c.repo.files.collectAsState(initial = emptyList())
-    val folders by c.repo.folders.collectAsState(initial = emptyList())
-    val pending by c.repo.pendingIds.collectAsState(initial = emptySet())
+    val files by c.repo.filesState.collectAsState()
+    val folders by c.repo.foldersState.collectAsState()
+    val pending by c.repo.pendingIdsState.collectAsState()
+    val pins by c.offline.pins.collectAsState()
+    val downloading by c.offline.downloading.collectAsState()
+    val offlineRevision by c.offline.revision.collectAsState()
+    val backupPrefs by c.photoBackup.settings.collectAsState()
+    val backupStatus by c.photoBackup.status.collectAsState()
+    var showPhotos by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var path by rememberSaveable { mutableStateOf("/") }
     var opening by remember { mutableStateOf<String?>(null) }
@@ -64,12 +73,22 @@ fun DriveScreen(bottomSpace: Dp, fabBottom: Dp, toast: (String) -> Unit) {
         }
     }
 
+    if (showPhotos) {
+        PhotosScreen(bottomSpace, onBack = { showPhotos = false }, toast = toast)
+        return
+    }
+
     BackHandlerIf(path != "/") { path = parentOf(path) }
+
+    val photoCount = remember(files) { app.storm.core.DrivePlans.photos(files).size }
+    val folderPinned = remember(pins, path) { c.offline.isFolderPinned(path) }
 
     Box(Modifier.fillMaxSize()) {
         DriveContent(
             path = path, allPaths = allPaths,
-            files = files.map { FileUi(it, it.id in pending, c.drive.isAvailableOffline(it)) },
+            files = remember(files, pending, pins, downloading, offlineRevision) {
+                files.map { FileUi(it, it.id in pending, c.drive.isAvailableOffline(it), c.offline.isPinned(it), it.id in downloading) }
+            },
             opening = opening,
             onNavigate = { path = it },
             onOpen = { f ->
@@ -87,8 +106,27 @@ fun DriveScreen(bottomSpace: Dp, fabBottom: Dp, toast: (String) -> Unit) {
             onDelete = { confirmDelete = it },
             onNewFolder = { newFolder = true },
             bottomSpace = bottomSpace,
+            photos = PhotosSummary(
+                photoCount, backupPrefs.enabled,
+                when {
+                    !backupPrefs.enabled -> "Back up your camera photos to your Mac"
+                    backupStatus.running -> "Backing up…"
+                    backupStatus.message.isNotEmpty() -> backupStatus.message
+                    else -> "Backup is on"
+                },
+            ),
+            onPhotos = { showPhotos = true },
+            onPin = { f, on ->
+                c.offline.setFilePinned(f.id, on)
+                toast(if (on) "${f.name} will stay on this phone" else "${f.name} is no longer kept on this phone")
+            },
+            folderPinned = folderPinned,
+            onPinFolder = { on ->
+                c.offline.setFolderPinned(path, on)
+                toast(if (on) "Everything in ${path.substringAfterLast('/')} will stay on this phone" else "Files in ${path.substringAfterLast('/')} are no longer kept on this phone")
+            },
         )
-        GradientFab(
+        StormFab(
             StormIcons.Upload, "Upload", onClick = { picker.launch(arrayOf("*/*")) }, label = "Upload",
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
@@ -141,6 +179,11 @@ fun DriveContent(
     onDelete: (DriveFile) -> Unit,
     onNewFolder: () -> Unit,
     bottomSpace: Dp,
+    photos: PhotosSummary? = null,
+    onPhotos: () -> Unit = {},
+    onPin: (DriveFile, Boolean) -> Unit = { _, _ -> },
+    folderPinned: Boolean = false,
+    onPinFolder: (Boolean) -> Unit = {},
 ) {
     val subfolders = allPaths.filter { it != "/" && parentOf(it) == path }.sortedBy { it.lowercase() }
     val here = files.filter { norm(it.file.folderPath) == path }.sortedBy { it.file.name.lowercase() }
@@ -156,11 +199,14 @@ fun DriveContent(
                 if (!isRoot) {
                     CircleButton(StormIcons.Left, "Back", { onNavigate(parentOf(path)) })
                     Spacer(Modifier.width(8.dp))
+                    PinFolderButton(folderPinned) { onPinFolder(!folderPinned) }
+                    Spacer(Modifier.width(8.dp))
                 }
                 CircleButton(StormIcons.NewFolder, "New folder", onNewFolder)
             }
         }
         if (isRoot) item { StorageCard(files) }
+        if (isRoot && photos != null) item { PhotosCard(photos, onPhotos) }
         if (!isRoot) item { Breadcrumbs(path, onNavigate) }
         if (subfolders.isEmpty() && here.isEmpty()) item {
             EmptyState(StormIcons.Folder, "This folder is empty", "Tap Upload, or share a file to Storm from any app.")
@@ -182,7 +228,7 @@ fun DriveContent(
                 StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
                     here.forEachIndexed { i, f ->
                         if (i > 0) CardDivider(start = 76.dp)
-                        FileRow(f, busy = opening == f.file.id, onClick = { onOpen(f.file) }, onDelete = { onDelete(f.file) })
+                        FileRow(f, busy = opening == f.file.id || f.downloading, onClick = { onOpen(f.file) }, onDelete = { onDelete(f.file) }, onPin = { onPin(f.file, it) })
                     }
                 }
             }
@@ -196,16 +242,15 @@ private fun StorageCard(files: List<FileUi>) {
     val total = files.sumOf { it.file.size ?: 0L }
     val offline = files.count { it.offline }
     val byKind = files.groupBy { FileKind.of(it.file.name) }.mapValues { (_, l) -> l.sumOf { it.file.size ?: 0L } }
-    val brand = LocalStorm.current
     StormCard(
         Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
         padding = PaddingValues(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(brand.brand),
+                Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
-            ) { Icon(StormIcons.Cloud, null, Modifier.size(24.dp), tint = Color.White) }
+            ) { Icon(StormIcons.Cloud, null, Modifier.size(24.dp), tint = colors.onPrimaryContainer) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(humanSize(total), style = MaterialTheme.typography.headlineSmall)
@@ -261,7 +306,7 @@ private fun Breadcrumbs(path: String, onNavigate: (String) -> Unit) {
 }
 
 @Composable
-private fun FileRow(f: FileUi, busy: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun FileRow(f: FileUi, busy: Boolean, onClick: () -> Unit, onDelete: () -> Unit, onPin: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val (label, tint) = fileBadge(f.file.name)
@@ -279,6 +324,8 @@ private fun FileRow(f: FileUi, busy: Boolean, onClick: () -> Unit, onDelete: () 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (icon, text, color) = when {
                     f.pending -> Triple(StormIcons.Upload, "Waiting to upload", colors.secondary)
+                    f.pinned && f.offline -> Triple(DriveIcons.OfflinePin, "Kept on this phone", colors.tertiary)
+                    f.pinned -> Triple(StormIcons.Download, "Downloading to keep", colors.secondary)
                     f.offline -> Triple(StormIcons.Check, "On this phone", colors.tertiary)
                     else -> Triple(StormIcons.Cloud, "In the cloud", colors.onSurfaceVariant)
                 }
@@ -301,10 +348,47 @@ private fun FileRow(f: FileUi, busy: Boolean, onClick: () -> Unit, onDelete: () 
                     onClick = { menu = false; onClick() },
                 )
                 DropdownMenuItem(
+                    text = { Text(if (f.pinned) "Don't keep on this phone" else "Keep on this phone") },
+                    leadingIcon = { Icon(DriveIcons.OfflinePin, null) },
+                    onClick = { menu = false; onPin(!f.pinned) },
+                )
+                DropdownMenuItem(
                     text = { Text("Delete", color = colors.error) }, leadingIcon = { Icon(StormIcons.Delete, null, tint = colors.error) },
                     onClick = { menu = false; onDelete() },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PinFolderButton(pinned: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(44.dp).clip(CircleShape)
+            .background(if (pinned) colors.tertiaryContainer else colors.surfaceContainerHigh)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            DriveIcons.OfflinePin, if (pinned) "Stop keeping this folder on the phone" else "Keep this folder on the phone",
+            Modifier.size(22.dp), tint = if (pinned) colors.onTertiaryContainer else colors.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PhotosCard(photos: PhotosSummary, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    StormCard(
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 12.dp),
+        onClick = onClick,
+    ) {
+        SettingRow(
+            DriveIcons.Photos, colors.primary,
+            if (photos.count == 0) "Photos" else "Photos · ${photos.count}",
+            photos.line,
+            trailing = { Icon(StormIcons.Right, null, tint = colors.onSurfaceVariant) },
+        )
     }
 }

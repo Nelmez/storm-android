@@ -17,8 +17,12 @@ Mac app: `storm-spec/SYNC-SPEC.md` in the project files.
 
 App icon: the indigo cloud-and-bolt icon from the project's icon thread.
 
-Not in this slice yet: reminder notifications on the phone, realtime (SSE) instant updates,
-Today screen and home-screen widget, project management screen, token in Android Keystore.
+Reminders: scheduled on the phone from its own data (AlarmManager), so they fire with the Mac closed.
+Events: 10 min before by default (an event's own reminders win); tasks due today and all-day events: 08:00.
+Change or turn off in Settings > Reminders. The Galaxy Watch shows them through normal notification
+bridging (enable Storm under Galaxy Wearable > Watch settings > Notifications); "Done" on a task works from the watch.
+
+Not in this slice yet: realtime (SSE) instant updates, home-screen widget, project management screen, token in Android Keystore.
 
 ## Layout
 
