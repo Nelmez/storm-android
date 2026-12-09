@@ -117,13 +117,12 @@ private val StormShapes = Shapes(
 
 @Composable
 fun StormTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val scheme = if (dark) DarkColors else LightColors
     CompositionLocalProvider(LocalStorm provides extras(dark)) {
-        MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
-            typography = StormTypography,
-            shapes = StormShapes,
-            content = content,
-        )
+        MaterialTheme(colorScheme = scheme, typography = StormTypography, shapes = StormShapes) {
+            // Text without an explicit colour follows the theme (Material's default content colour is black).
+            CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        }
     }
 }
 
