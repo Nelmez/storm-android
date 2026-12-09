@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 
 /** Accent colour themes offered in Settings. The wallpaper option is separate (Android 12+). */
 enum class AccentTheme(val label: String, val seed: Color) {
-    Indigo("Storm indigo", Color(0xFF5B6CFF)),
+    Indigo("Indigo", Color(0xFF5B6CFF)),
     Ocean("Ocean", Color(0xFF1E88E5)),
     Forest("Forest", Color(0xFF2E8B57)),
     Sunset("Sunset", Color(0xFFE8613C)),

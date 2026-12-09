@@ -335,7 +335,7 @@ fun AppearanceCard(theme: ThemePrefs, onTheme: (ThemePrefs) -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (wallpaperColorsSupported) Swatch("Wallpaper", null, theme.wallpaper) { onTheme(theme.copy(wallpaper = true)) }
             AccentTheme.entries.forEach { a ->
-                Swatch(a.label.removePrefix("Storm "), a, !theme.wallpaper && theme.accent == a.name) {
+                Swatch(a.label, a, !theme.wallpaper && theme.accent == a.name) {
                     onTheme(theme.copy(wallpaper = false, accent = a.name))
                 }
             }
