@@ -155,6 +155,7 @@ fun StormRoot(
 ) {
     val account by container.settings.account.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    var calendarMode by rememberSaveable { mutableStateOf(CalendarMode.Calendar) }
     var settingsOpen by rememberSaveable { mutableStateOf(account.token == null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -226,9 +227,10 @@ fun StormRoot(
                         CompositionLocalProvider(LocalTabActive provides active) {
                             when (t) {
                                 Tab.Today -> TodayScreen(bottomSpace, fabBottom, onSettings = { settingsOpen = true },
-                                    onCalendar = { tab = Tab.Calendar }, onTasks = { tab = Tab.Tasks })
+                                    onCalendar = { calendarMode = CalendarMode.Calendar; tab = Tab.Calendar }, onTasks = { tab = Tab.Tasks },
+                                    onTimetable = { calendarMode = CalendarMode.Timetable; tab = Tab.Calendar })
                                 Tab.Tasks -> TasksScreen(bottomSpace, fabBottom)
-                                Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom)
+                                Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom, calendarMode) { calendarMode = it }
                                 Tab.Drive -> DriveScreen(bottomSpace, fabBottom, toast)
                             }
                         }

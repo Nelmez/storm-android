@@ -9,8 +9,11 @@ import java.time.Instant
 
 /** How a sync round ended. */
 sealed interface SyncOutcome {
-    /** Pushed and pulled everything. [dropped] lists changes the server refused 5 times and that were discarded. */
-    data class Done(val pushed: Int, val pulled: Int, val dropped: List<String>) : SyncOutcome
+    /**
+     * Pushed and pulled everything. [dropped] lists changes the server refused 5 times and that were discarded.
+     * [missing] lists optional collections the server doesn't have yet (its migration wasn't applied).
+     */
+    data class Done(val pushed: Int, val pulled: Int, val dropped: List<String>, val missing: List<String> = emptyList()) : SyncOutcome
     /** The server could not be reached (Mac asleep, no Tailscale). Local data and outbox are kept. */
     data class Offline(val reason: String) : SyncOutcome
     /** The token was refused. The app should drop it and ask to sign in; local data and outbox are kept. */
@@ -83,9 +86,17 @@ class SyncEngine(
         val dropped = mutableListOf<String>()
         var pushed = 0
         var pulled = 0
+        val missing = mutableListOf<String>()
         try {
             pushed = push(api, dropped)
-            for (c in Collections.SYNCED) pulled += pull(api, c)
+            for (c in Collections.SYNCED) {
+                try {
+                    pulled += pull(api, c)
+                } catch (e: ApiException) {
+                    // Collection not on the server yet (migration not applied): skip it, keep everything else working.
+                    if (c in Collections.OPTIONAL && (e.status == 404 || e.status == 400)) missing += c else throw e
+                }
+            }
         } catch (e: UnauthorizedError) {
             return SyncOutcome.Unauthorized
         } catch (e: IOException) {
@@ -94,7 +105,7 @@ class SyncEngine(
             // 5xx or a refused pull: treat like being offline; everything is retried next round.
             return SyncOutcome.Offline(e.message ?: "Server error")
         }
-        SyncOutcome.Done(pushed, pulled, dropped)
+        SyncOutcome.Done(pushed, pulled, dropped, missing)
     }
 
     private class UnauthorizedError : Exception()
@@ -118,6 +129,8 @@ class SyncEngine(
             } catch (e: ApiException) {
                 when {
                     e.status == 401 || e.status == 403 -> throw UnauthorizedError()
+                    // The server doesn't have this collection yet: keep the change queued until it's migrated.
+                    e.status == 404 && op.collection in Collections.OPTIONAL -> continue
                     e.status in 400..499 -> {
                         val attempts = op.attempts + 1
                         if (attempts >= MAX_ATTEMPTS) {

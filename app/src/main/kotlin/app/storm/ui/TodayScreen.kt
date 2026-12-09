@@ -21,7 +21,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
 import app.storm.core.Occurrence
+import app.storm.core.Lesson
 import app.storm.core.Project
+import app.storm.core.Subject
+import app.storm.core.Timetable
 import app.storm.core.Task
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -39,11 +42,13 @@ fun SyncBadge.color(): Color = when (kind) {
 }
 
 @Composable
-fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit) {
+fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit, onTimetable: () -> Unit = onCalendar) {
     val c = container()
     val tasks by c.repo.tasksState.collectAsState()
     val events by c.repo.eventsState.collectAsState()
     val projects by c.repo.projectsState.collectAsState()
+    val subjects by c.repo.subjectsState.collectAsState()
+    val lessons by c.repo.lessonsState.collectAsState()
     val pending by c.repo.pendingIdsState.collectAsState()
     val sync by c.sync.state.collectAsState()
     val pendingCount by c.repo.pendingCountState.collectAsState()
@@ -68,13 +73,14 @@ fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalend
             onOpenEvent = { eventActions.editing = it },
             onSettings = onSettings, onCalendar = onCalendar, onTasks = onTasks,
             bottomSpace = bottomSpace,
+            subjects = subjects, lessons = lessons, onTimetable = onTimetable,
         )
         StormFab(
             StormIcons.Add, "New task", onClick = taskActions.add,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
     }
-    TaskDialogs(taskActions, projects)
+    TaskDialogs(taskActions, projects, subjects)
     EventDialogs(eventActions)
 }
 
@@ -95,6 +101,9 @@ fun TodayContent(
     onCalendar: () -> Unit,
     onTasks: () -> Unit,
     bottomSpace: Dp,
+    subjects: List<Subject> = emptyList(),
+    lessons: List<Lesson> = emptyList(),
+    onTimetable: () -> Unit = onCalendar,
 ) {
     val colors = MaterialTheme.colorScheme
     val today = now.toLocalDate()
@@ -110,6 +119,8 @@ fun TodayContent(
     val next = upcoming.firstOrNull()
     val projectById = projects.associateBy { it.id }
     val colorByProject = projects.associate { it.id to parseHex(it.color) }
+    val subjectById = subjects.associateBy { it.id }
+    val todaysLessons = Timetable.lessonsOn(lessons, today)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
         item {
@@ -149,9 +160,15 @@ fun TodayContent(
             }
         }
 
+        if (todaysLessons.isNotEmpty()) {
+            val left = todaysLessons.count { it.end > now.toLocalTime() }
+            item { SectionTitle("Lessons", count = left.takeIf { it > 0 }) { TextLink("Timetable", onTimetable) } }
+            item { TodayLessonsCard(todaysLessons, subjectById, now, onTimetable, Modifier.padding(horizontal = ScreenPadding)) }
+        }
+
         if (overdue.isNotEmpty()) {
             item { SectionTitle("Overdue", color = colors.error, count = overdue.size) }
-            item { TaskCard(overdue, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding)) }
+            item { TaskCard(overdue, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding), subjectById) }
         }
         item { SectionTitle("Today's tasks", count = todays.size.takeIf { it > 0 }) { TextLink("All tasks", onTasks) } }
         item {
@@ -166,7 +183,7 @@ fun TodayContent(
                         }
                     }
                 }
-            } else TaskCard(todays, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding))
+            } else TaskCard(todays, projectById, pending, today, zone, onToggle, onOpenTask, onDeleteTask, Modifier.padding(horizontal = ScreenPadding), subjectById)
         }
     }
 }
