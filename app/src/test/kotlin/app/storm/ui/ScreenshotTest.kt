@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.storm.core.CalendarEvent
 import app.storm.core.DriveFile
+import app.storm.core.DrivePlans
 import app.storm.core.Folder
 import app.storm.core.Frequency
 import app.storm.core.Priority
@@ -277,14 +278,66 @@ open class ScreenshotTest {
 
     @Test fun drive() = shot("4-drive") {
         WithNav(Tab.Drive) {
-            DriveContent("/", allFolderPaths(folders, files), files.map { FileUi(it, it.id == "f3", it.id in setOf("f1", "f5")) }, null, {}, {}, {}, {}, bottom)
+            DriveContent(
+                "/", allFolderPaths(folders, files),
+                files.map { FileUi(it, it.id == "f3", it.id in setOf("f1", "f5"), pinned = it.id == "f1") }, null, {}, {}, {}, {}, bottom,
+                photos = PhotosSummary(photos.size, true, "Everything is backed up"),
+            )
             Fab("Upload")
         }
     }
 
     @Test fun driveFolder() = shot("4b-drive-folder") {
         WithNav(Tab.Drive) {
-            DriveContent("/school", allFolderPaths(folders, files), files.map { FileUi(it, false, false) }, null, {}, {}, {}, {}, bottom)
+            DriveContent(
+                "/school", allFolderPaths(folders, files), files.map { FileUi(it, false, it.id == "f5", pinned = true) }, null, {}, {}, {}, {}, bottom,
+                folderPinned = true,
+            )
+        }
+    }
+
+    private val photoColors = listOf(0xFF5C6BC0, 0xFF26A69A, 0xFFFFA726, 0xFFEF5350, 0xFF8D6E63, 0xFF42A5F5, 0xFF9CCC65, 0xFFAB47BC)
+    private val photos = (0 until 14).map { i ->
+        val taken = now.minusDays(i * 3L).atZone(zone).toInstant()
+        DriveFile("p$i", if (i % 5 == 2) "VID_$i.mp4" else "IMG_$i.jpg", DrivePlans.photoFolder(taken, zone), "x", 3_000_000, "c", takenAt = taken)
+    }
+
+    @Composable
+    private fun FakeThumb(f: DriveFile, m: Modifier) {
+        Box(m.background(androidx.compose.ui.graphics.Color(photoColors[f.id.drop(1).toInt() % photoColors.size])))
+    }
+
+    @Test fun photos() = shot("4c-photos") {
+        WithNav(Tab.Drive) {
+            PhotosContent(
+                photos,
+                BackupUi(
+                    app.storm.drive.BackupPrefs(enabled = true),
+                    app.storm.drive.BackupStatus(onPhone = 1240, backedUp = 1236, lastRun = now.atZone(zone).toInstant(), message = "Backing up 4 of 8", running = true),
+                    needsPermission = false, partialAccess = false,
+                ),
+                {}, {}, {}, {}, {}, {}, bottom, zone,
+            ) { f, m -> FakeThumb(f, m) }
+        }
+    }
+
+    @Test fun photosSettings() = shot("4e-photos-settings") {
+        WithNav(Tab.Drive) {
+            PhotosContent(
+                photos.take(3),
+                BackupUi(app.storm.drive.BackupPrefs(enabled = true), app.storm.drive.BackupStatus(onPhone = 1240, backedUp = 1240, lastRun = now.atZone(zone).toInstant(), message = "Everything is backed up"), false, false),
+                {}, {}, {}, {}, {}, {}, bottom, zone, initialSettings = true,
+            ) { f, m -> FakeThumb(f, m) }
+        }
+    }
+
+    @Test fun photosOff() = shot("4d-photos-off") {
+        WithNav(Tab.Drive) {
+            PhotosContent(
+                emptyList(),
+                BackupUi(app.storm.drive.BackupPrefs(), app.storm.drive.BackupStatus(), needsPermission = true, partialAccess = false, existing = 1240 to 8_600_000_000L),
+                {}, {}, {}, {}, {}, {}, bottom, zone,
+            ) { f, m -> FakeThumb(f, m) }
         }
     }
 
