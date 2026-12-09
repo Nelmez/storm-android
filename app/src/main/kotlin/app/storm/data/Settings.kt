@@ -1,6 +1,8 @@
 package app.storm.data
 
 import android.content.Context
+import app.storm.core.ReminderPrefs
+import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -35,4 +37,33 @@ class Settings(context: Context) {
     var githubToken: String
         get() = prefs.getString("githubToken", "") ?: ""
         set(value) { prefs.edit().putString("githubToken", value.trim()).apply() }
+
+    // ---------- Reminders (this phone only, not synced) ----------
+
+    private val _reminders = MutableStateFlow(readReminders())
+    val reminders: StateFlow<ReminderPrefs> = _reminders
+
+    private fun readReminders(): ReminderPrefs {
+        val minutes = prefs.getInt("reminderEventMinutes", 10)
+        val daily = prefs.getInt("reminderDailyMinute", 8 * 60)
+        return ReminderPrefs(
+            eventMinutes = minutes.takeIf { it >= 0 },
+            dailyAt = daily.takeIf { it >= 0 }?.let { LocalTime.of(it / 60, it % 60) },
+            enabled = prefs.getBoolean("remindersEnabled", true),
+        )
+    }
+
+    fun saveReminders(value: ReminderPrefs) {
+        prefs.edit()
+            .putInt("reminderEventMinutes", value.eventMinutes ?: -1)
+            .putInt("reminderDailyMinute", value.dailyAt?.let { it.hour * 60 + it.minute } ?: -1)
+            .putBoolean("remindersEnabled", value.enabled)
+            .apply()
+        _reminders.value = value
+    }
+
+    /** Whether Storm already asked for the notification permission once (Android 13+). */
+    var askedNotificationPermission: Boolean
+        get() = prefs.getBoolean("askedNotificationPermission", false)
+        set(value) { prefs.edit().putBoolean("askedNotificationPermission", value).apply() }
 }

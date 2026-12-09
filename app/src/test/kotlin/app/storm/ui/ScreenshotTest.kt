@@ -2,6 +2,7 @@ package app.storm.ui
 
 import android.app.Application
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -182,6 +183,12 @@ open class ScreenshotTest {
             onCheckUpdates = {}, onInstall = {}, onOpenInstaller = {}, onGithubToken = {}, bottomSpace = 24.dp,
             lastSyncedText = { "10:24" },
         )
+    }
+
+    @Test fun reminders() = shot("5c-reminders") {
+        Column(Modifier.padding(top = 24.dp)) {
+            RemindersCard(app.storm.core.ReminderPrefs(), notificationsAllowed = false, onChange = {}, onAllowNotifications = {})
+        }
     }
 
     @Test fun settingsSignedOut() = shot("5b-settings-signed-out") {
