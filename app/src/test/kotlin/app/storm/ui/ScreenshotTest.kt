@@ -133,6 +133,24 @@ open class ScreenshotTest {
     private val folders = listOf(Folder("d1", "/school"), Folder("d2", "/photos"), Folder("d3", "/work"), Folder("d4", "/school/maths"))
     private val bottom = 150.dp
 
+    // A cold, grey December day in Warsaw: hourly temperatures from 00:00 today for three days.
+    private val forecast = run {
+        val start = today.atStartOfDay(zone).toInstant()
+        val temps = listOf(-3.0, -3.4, -3.6, -3.8, -4.0, -3.9, -3.5, -2.8, -1.6, -0.4, 0.8, 1.9, 2.6, 3.1, 3.2, 2.7, 1.8, 0.9, 0.2, -0.5, -1.1, -1.6, -2.0, -2.4)
+        val codes = listOf(3, 3, 3, 45, 45, 45, 3, 3, 2, 2, 1, 1, 2, 3, 61, 61, 3, 71, 71, 71, 3, 3, 0, 0)
+        val hours = (0 until 72).map { i ->
+            app.storm.core.WeatherHour(start.plusSeconds(i * 3600L), temps[i % 24] + (i / 24) * 1.5, codes[i % 24], (i % 24) in 8..15, 40)
+        }
+        app.storm.core.Forecast(
+            now.atZone(zone).toInstant(), hours.first { it.time.atZone(zone).hour == 10 }.copy(code = 1), hours,
+            listOf(
+                app.storm.core.WeatherDay(today, 61, 3.2, -4.0, 70),
+                app.storm.core.WeatherDay(today.plusDays(1), 3, 4.7, -2.5, 20),
+                app.storm.core.WeatherDay(today.plusDays(2), 71, 1.0, -6.0, 80),
+            ),
+        )
+    }
+
     private fun shot(name: String, content: @Composable () -> Unit) {
         captureRoboImage("build/screenshots/$prefix$name.png") {
             val d = LocalDensity.current
@@ -160,8 +178,54 @@ open class ScreenshotTest {
     @Test fun today() = shot("1-today") {
         WithNav(Tab.Today) {
             TodayContent(now, zone, tasks, events, projects, setOf("t2"), SyncBadge("Synced", SyncBadge.Kind.Ok),
-                {}, {}, {}, {}, {}, {}, {}, bottom, subjects = subjects, lessons = lessons)
+                {}, {}, {}, {}, {}, {}, {}, bottom, subjects = subjects, lessons = lessons, forecast = forecast, placeName = "Warsaw")
             Fab()
+        }
+    }
+
+    @Test fun todayNoWeather() = shot("1c-today-no-weather") {
+        WithNav(Tab.Today) {
+            TodayContent(now, zone, tasks, events, projects, setOf("t2"), SyncBadge("Synced", SyncBadge.Kind.Ok),
+                {}, {}, {}, {}, {}, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun weatherIcons() {
+        if (prefix.isNotEmpty()) return
+        captureRoboImage("build/screenshots/14-weather-icons.png") {
+            StormTheme(dark = true) {
+                Column(Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+                    listOf(true, false).forEach { day ->
+                        androidx.compose.foundation.layout.Row {
+                            app.storm.core.WeatherKind.entries.forEach { k ->
+                                WeatherIcon(k, day, 44.dp, Modifier.padding(6.dp), ink = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private val searchResults by lazy {
+        app.storm.core.Search.run("lab", tasks, events, files + DriveFile("f8", "Lab safety rules.pdf", "/school", "x", 120_000, "c"),
+            projects.associateBy { it.id }, now.atZone(zone).toInstant(), zone)
+    }
+
+    @Test fun search() = shot("12-search") {
+        SearchContent("lab", {}, searchResults, projects.associateBy { it.id }, emptySet(), today, zone,
+            {}, {}, {}, {}, {}, bottomSpace = 24.dp, autoFocus = false)
+    }
+
+    @Test fun searchEmpty() = shot("12b-search-empty") {
+        SearchContent("", {}, app.storm.core.SearchResults.Empty, emptyMap(), emptySet(), today, zone,
+            {}, {}, {}, {}, {}, bottomSpace = 24.dp, autoFocus = false)
+    }
+
+    @Test fun weatherSettings() = shot("5e-weather-settings") {
+        Column(Modifier.padding(top = 24.dp)) {
+            WeatherSettingsCard(app.storm.weather.WeatherPrefs(true, app.storm.core.Place("Kraków", 50.06, 19.94, "Lesser Poland, Poland")), {}, {})
         }
     }
 
@@ -203,7 +267,7 @@ open class ScreenshotTest {
 
     @Test fun calendar() = shot("3-calendar") {
         WithNav(Tab.Calendar) {
-            CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom)
+            CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom, forecast = forecast)
             Fab()
         }
     }

@@ -16,6 +16,15 @@ import app.storm.sync.SyncController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import app.storm.weather.WeatherStore
+import app.storm.widget.updateWidgets
 
 /** Hand-written dependency container; the app is small enough not to need a DI library. */
 class AppContainer(app: Application) {
@@ -30,6 +39,7 @@ class AppContainer(app: Application) {
     val photoBackup = PhotoBackup(app, repo, sync)
     val thumbs = Thumbnails(app, sync, drive, photoBackup)
     val updater = Updater(app, settings)
+    val weather = WeatherStore(app)
 }
 
 class StormApp : Application() {
@@ -44,5 +54,22 @@ class StormApp : Application() {
         container.sync.schedulePeriodic()
         container.offline.start(container.scope)
         container.photoBackup.schedule()
+        // Fresh weather whenever the app comes to the front (at most every 30 minutes, see WeatherStore).
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) { container.scope.launch { container.weather.refresh() } }
+        })
+        keepWidgetsCurrent()
+    }
+
+    /** Home screen widgets redraw shortly after anything they show changes (tasks, events, weather, theme). */
+    @OptIn(FlowPreview::class)
+    private fun keepWidgetsCurrent() {
+        val c = container
+        container.scope.launch {
+            combine(c.repo.tasks, c.repo.events, c.repo.projects, c.weather.forecast, c.settings.theme) { a, b, p, w, t -> listOf(a, b, p, w, t) }
+                .drop(1)
+                .debounce(1_500)
+                .collect { updateWidgets(this@StormApp) }
+        }
     }
 }

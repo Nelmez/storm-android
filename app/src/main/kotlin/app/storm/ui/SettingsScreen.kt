@@ -36,6 +36,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.launch
+import app.storm.core.Place
+import app.storm.weather.WeatherPrefs
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -56,6 +58,13 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     var notificationsAllowed by remember { mutableStateOf(ReminderScheduler.canNotify(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsAllowed = ReminderScheduler.canNotify(context) }
+    val weather by c.weather.settings.collectAsState()
+    var pickingPlace by remember { mutableStateOf(false) }
+    if (pickingPlace) PlacePickerDialog(
+        onSearch = { c.weather.searchPlaces(it) },
+        onPick = { place -> c.weather.setPlace(place); pickingPlace = false; scope.launch { c.weather.refresh(force = true) } },
+        onDismiss = { pickingPlace = false },
+    )
 
     SettingsContent(
         email = account.email, serverUrl = account.serverUrl, signedIn = account.token != null,
@@ -87,6 +96,9 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
         onReminders = { c.settings.saveReminders(it) },
         theme = theme,
         onTheme = { c.settings.saveTheme(it) },
+        weather = weather,
+        onWeatherEnabled = { on -> c.weather.setEnabled(on); if (on) scope.launch { c.weather.refresh() } },
+        onPickPlace = { pickingPlace = true },
         onAllowNotifications = {
             context.startActivity(
                 Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -127,6 +139,9 @@ fun SettingsContent(
     onAllowNotifications: () -> Unit = {},
     theme: ThemePrefs = ThemePrefs(),
     onTheme: (ThemePrefs) -> Unit = {},
+    weather: WeatherPrefs = WeatherPrefs(),
+    onWeatherEnabled: (Boolean) -> Unit = {},
+    onPickPlace: () -> Unit = {},
     lastSyncedText: (Instant) -> String = { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).format(it.atZone(ZoneId.systemDefault())) },
 ) {
     val colors = MaterialTheme.colorScheme
@@ -187,6 +202,10 @@ fun SettingsContent(
         // ---- Appearance ----
         SectionTitle("Appearance")
         AppearanceCard(theme, onTheme)
+
+        // ---- Weather ----
+        SectionTitle("Weather")
+        WeatherSettingsCard(weather, onWeatherEnabled, onPickPlace)
 
         // ---- Server ----
         SectionTitle("Your Mac")
@@ -385,4 +404,71 @@ private fun Swatch(label: String, accent: AccentTheme?, selected: Boolean, onCli
         Spacer(Modifier.height(6.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) colors.onSurface else colors.onSurfaceVariant, maxLines = 1)
     }
+}
+
+@Composable
+fun WeatherSettingsCard(prefs: WeatherPrefs, onEnabled: (Boolean) -> Unit, onPickPlace: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
+        SettingRow(StormIcons.Sun, colors.secondary, "Show weather", if (prefs.enabled) "On Today, beside events and in the widget, in °C" else "Off") {
+            Switch(
+                prefs.enabled, onEnabled,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = colors.primary, checkedThumbColor = colors.onPrimary,
+                    uncheckedTrackColor = colors.surfaceContainerHighest, uncheckedBorderColor = colors.outlineVariant,
+                ),
+            )
+        }
+        if (prefs.enabled) {
+            CardDivider()
+            SettingRow(StormIcons.Place, colors.primary, prefs.place.name, prefs.place.region.ifBlank { null }, onClick = onPickPlace) {
+                Icon(StormIcons.Right, "Change place", tint = colors.onSurfaceVariant)
+            }
+            Text(
+                "Forecast from Open-Meteo, free and without an account. Only the place goes to it.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            )
+        }
+    }
+}
+
+/** Type a town, pick it from Open-Meteo's list. */
+@Composable
+fun PlacePickerDialog(onSearch: suspend (String) -> List<Place>, onPick: (Place) -> Unit, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Place>>(emptyList()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query) {
+        if (query.trim().length < 2) { results = emptyList(); problem = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(300)
+        runCatching { onSearch(query) }
+            .onSuccess { results = it; problem = if (it.isEmpty()) "No places called \"${query.trim()}\"" else null }
+            .onFailure { problem = "Couldn't search: ${it.message}" }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceContainerHigh,
+        title = { Text("Weather place") },
+        text = {
+            Column {
+                SoftField(query, { query = it }, "Town or city, e.g. Kraków")
+                Spacer(Modifier.height(8.dp))
+                problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(4.dp)) }
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    results.forEach { p ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(p) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        ) {
+                            Text(p.name, style = MaterialTheme.typography.titleSmall)
+                            if (p.region.isNotBlank()) Text(p.region, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
