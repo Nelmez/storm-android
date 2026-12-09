@@ -10,7 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 
-data class WeatherPrefs(val enabled: Boolean = true, val place: Place = Place.Warsaw)
+data class WeatherPrefs(val enabled: Boolean = true, val place: Place = Place.Home)
 
 /**
  * Weather for the Today screen, the calendar and the widget. Comes from Open-Meteo (free, no key) for one
@@ -33,7 +33,7 @@ class WeatherStore(context: Context, private val api: OpenMeteo = OpenMeteo()) {
 
     private fun readSettings(): WeatherPrefs {
         val name = prefs.getString("placeName", null)
-        val place = if (name == null) Place.Warsaw else Place(
+        val place = if (name == null) Place.Home else Place(
             name, prefs.getFloat("placeLat", 0f).toDouble(), prefs.getFloat("placeLon", 0f).toDouble(),
             prefs.getString("placeRegion", "") ?: "",
         )

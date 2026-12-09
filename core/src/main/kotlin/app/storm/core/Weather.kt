@@ -26,7 +26,7 @@ data class Place(val name: String, val latitude: Double, val longitude: Double, 
     val label: String get() = if (region.isBlank()) name else "$name, $region"
 
     companion object {
-        val Warsaw = Place("Warsaw", 52.2298, 21.0118, "Masovian, Poland")
+        val Home = Place("Pabianice", 51.6645, 19.3546, "Łódź Voivodeship, Poland")
     }
 }
 
