@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Storm</string>
+    <string name="tile_label">Storm today</string>
+    <string name="tile_description">Your next event and the tasks due today</string>
+    <string name="complication_label">Storm tasks</string>
+</resources>

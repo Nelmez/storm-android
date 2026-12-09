@@ -8,6 +8,7 @@ import app.storm.data.Settings
 import app.storm.data.StormDatabase
 import app.storm.drive.DriveFiles
 import app.storm.update.Updater
+import app.storm.wear.WatchBridge
 import app.storm.sync.SyncController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ class AppContainer(app: Application) {
     val repo = Repository(db.dao(), sync)
     val drive = DriveFiles(app, repo, sync)
     val updater = Updater(app, settings)
+    val watch = WatchBridge(app, repo, settings)
 }
 
 class StormApp : Application() {
@@ -33,5 +35,6 @@ class StormApp : Application() {
         container = AppContainer(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.sync)
         container.sync.schedulePeriodic()
+        container.watch.start(container.scope)
     }
 }

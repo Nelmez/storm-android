@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Storm"
-include(":core", ":app")
+include(":core", ":app", ":wear")
