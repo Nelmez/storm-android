@@ -24,7 +24,12 @@ import app.storm.core.Frequency
 import app.storm.core.Priority
 import app.storm.core.Project
 import app.storm.core.RecurrenceRule
+import app.storm.core.Lesson
+import app.storm.core.Subject
+import app.storm.core.Subtask
 import app.storm.core.Task
+import java.time.DayOfWeek
+import java.time.LocalTime
 import app.storm.sync.SyncState
 import app.storm.update.UpdateState
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -70,11 +75,12 @@ open class ScreenshotTest {
 
     private val tasks = listOf(
         Task("t1", "Finish physics lab report", "", false, Task.dueAtNoon(today.minusDays(1), zone), Priority.high, "p1"),
-        Task("t2", "Read chapter 7 for history", "", false, Task.dueAtNoon(today, zone), Priority.medium, "p1"),
+        Task("t2", "Read chapter 7 for history", "", false, Task.dueAtNoon(today, zone), Priority.medium, "p1", subject = "s3"),
         Task("t3", "Buy a birthday present for Ola", "", false, Task.dueAtNoon(today, zone), Priority.high, "p2"),
         Task("t4", "Water the plants", "", true, Task.dueAtNoon(today, zone), Priority.low, "p2"),
         Task("t5", "Sync Android with the Mac server", "", false, Task.dueAtNoon(today.plusDays(2), zone), Priority.medium, "p3"),
-        Task("t6", "Maths homework, exercises 4.1 to 4.12", "", false, Task.dueAtNoon(today.plusDays(1), zone), Priority.medium, "p1"),
+        Task("t6", "Maths homework, exercises 4.1 to 4.12", "", false, Task.dueAtNoon(today.plusDays(1), zone), Priority.medium, "p1",
+            subject = "s1", subtasks = listOf(Subtask("a", "4.1 to 4.4", true), Subtask("b", "4.5 to 4.8", true), Subtask("c", "4.9 to 4.12", false))),
         Task("t7", "Clean up the downloads folder", "", false, null, Priority.low, null),
         Task("t8", "Dentist appointment call", "", true, Task.dueAtNoon(today, zone), Priority.medium, null),
     )
@@ -93,6 +99,25 @@ open class ScreenshotTest {
         ev("e5", "Ola's birthday", today.plusDays(2), 0, 0, 23, 59, "p2", allDay = true),
         ev("e6", "English", today.plusDays(1), 9, 0, 9, 45, "p1", repeat = true),
         ev("e7", "Storm review", today.minusDays(2), 18, 0, 19, 0, "p3"),
+    )
+
+    private val subjects = listOf(
+        Subject("s1", "Maths", "#8B97FF", "Mrs Nowak", "204"),
+        Subject("s2", "Physics", "#FFB547", "Mr Wójcik", "Lab 2"),
+        Subject("s3", "History", "#F472B6", "", "112"),
+        Subject("s4", "English", "#5EE0B0", "Ms Smith", "15"),
+        Subject("s5", "PE", "#22D3EE", "", "Gym"),
+    )
+
+    private fun les(id: String, s: String, day: DayOfWeek, h: Int, m: Int, len: Long = 45) =
+        Lesson(id, s, day, LocalTime.of(h, m), LocalTime.of(h, m).plusMinutes(len), "")
+
+    private val lessons = listOf(
+        les("l1", "s1", DayOfWeek.WEDNESDAY, 8, 0), les("l2", "s4", DayOfWeek.WEDNESDAY, 8, 55),
+        les("l3", "s2", DayOfWeek.WEDNESDAY, 9, 50, 90), les("l4", "s3", DayOfWeek.WEDNESDAY, 11, 35),
+        les("l5", "s5", DayOfWeek.WEDNESDAY, 12, 40),
+        les("l6", "s1", DayOfWeek.THURSDAY, 8, 0), les("l7", "s3", DayOfWeek.THURSDAY, 8, 55),
+        les("l8", "s4", DayOfWeek.MONDAY, 8, 0), les("l9", "s2", DayOfWeek.TUESDAY, 10, 0), les("l10", "s1", DayOfWeek.FRIDAY, 9, 0),
     )
 
     private val files = listOf(
@@ -134,7 +159,7 @@ open class ScreenshotTest {
     @Test fun today() = shot("1-today") {
         WithNav(Tab.Today) {
             TodayContent(now, zone, tasks, events, projects, setOf("t2"), SyncBadge("Synced", SyncBadge.Kind.Ok),
-                {}, {}, {}, {}, {}, {}, {}, bottom)
+                {}, {}, {}, {}, {}, {}, {}, bottom, subjects = subjects, lessons = lessons)
             Fab()
         }
     }
@@ -265,6 +290,51 @@ open class ScreenshotTest {
                     }
                 }
             }
+        }
+    }
+    @Test fun timetable() = shot("10-timetable") {
+        WithNav(Tab.Calendar) {
+            TimetableContent(subjects, lessons, tasks, emptySet(), DayOfWeek.WEDNESDAY, now, zone, {}, {}, {}, {}, {}, {}, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun timetableEmpty() = shot("10b-timetable-empty") {
+        WithNav(Tab.Calendar) {
+            TimetableContent(emptyList(), emptyList(), emptyList(), emptySet(), DayOfWeek.WEDNESDAY, now, zone, {}, {}, {}, {}, {}, {}, {}, {}, bottom)
+        }
+    }
+
+    @Test fun timetableThursday() = shot("10c-timetable-tomorrow") {
+        WithNav(Tab.Calendar) {
+            TimetableContent(subjects, lessons, tasks, emptySet(), DayOfWeek.THURSDAY, now, zone, {}, {}, {}, {}, {}, {}, {}, {}, bottom)
+            Fab()
+        }
+    }
+
+    @Test fun calendarWithSwitch() = shot("3c-calendar-switch") {
+        WithNav(Tab.Calendar) { CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom, onMode = {}); Fab() }
+    }
+
+    @Test fun lessonForm() = shot("11-lesson-form") {
+        LessonForm(lessons[2], subjects, DayOfWeek.WEDNESDAY, {}, { _, _ -> }, {}, inDialog = false)
+    }
+
+    @Test fun subjectForm() = shot("11b-subject-form") {
+        SubjectForm(subjects[0], "#8B97FF", {}, {}, {}, inDialog = false)
+    }
+
+    @Test fun taskFormSubtasks() = shot("7b-task-form-subtasks") {
+        TaskForm(tasks.first { it.id == "t6" }, projects, {}, {}, {}, inDialog = false, subjects = subjects)
+    }
+
+    @Test fun homeworkAdd() = shot("6b-homework-add") {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(top = 24.dp),
+            ) { QuickAddContent(projects, today, {}, initialTitle = "Exercises 5.1 to 5.6", subjects = subjects, initialSubject = "s1", initialDue = today.plusDays(1)) }
         }
     }
 }

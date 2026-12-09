@@ -111,4 +111,21 @@ class SyncEngineTest {
         engine.sync()
         assertEquals("stored_" + tmp.name, store.getRecord(Collections.FILES, id)!!.json.str("file"))
     }
+
+    @Test fun serverWithoutTimetableStillSyncsAndKeepsLessonsQueued() = runTest {
+        server.missingCollections += setOf(Collections.SUBJECTS, Collections.LESSONS)
+        engine.create(Collections.TASKS, jsonOf("title" to "Read", "completed" to false))
+        val subject = engine.create(Collections.SUBJECTS, jsonOf("name" to "Maths"))
+        repeat(6) { engine.sync() }
+        val outcome = engine.sync() as SyncOutcome.Done
+        assertEquals(listOf(Collections.SUBJECTS, Collections.LESSONS), outcome.missing)
+        assertTrue(store.hasOutbox(Collections.SUBJECTS, subject)) // not dropped after 5 tries
+        assertEquals(0, store.ops.single().attempts)
+
+        server.missingCollections.clear() // migration applied
+        val after = engine.sync() as SyncOutcome.Done
+        assertTrue(after.missing.isEmpty())
+        assertTrue(store.ops.isEmpty())
+        assertEquals("Maths", server.tables[Collections.SUBJECTS]!![subject]!!.str("name"))
+    }
 }
