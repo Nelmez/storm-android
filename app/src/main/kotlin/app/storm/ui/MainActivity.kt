@@ -1,6 +1,8 @@
 package app.storm.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -9,6 +11,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -45,6 +48,8 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
     private val sharedUri = mutableStateOf<Uri?>(null)
+    private val openTab = mutableStateOf<Tab?>(null)
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,13 +58,36 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         handleShare(intent)
+        handleOpenTab(intent)
         val container = (application as StormApp).container
-        setContent { StormTheme { StormRoot(container, sharedUri.value) { sharedUri.value = null } } }
+        // Reminders need the notification permission on Android 13+. Ask once; after that it lives in Settings.
+        if (Build.VERSION.SDK_INT >= 33 && !container.settings.askedNotificationPermission &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            container.settings.askedNotificationPermission = true
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        setContent {
+            StormTheme {
+                StormRoot(container, sharedUri.value, { sharedUri.value = null }, openTab.value, { openTab.value = null })
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShare(intent)
+        handleOpenTab(intent)
+    }
+
+    /** Tapping a reminder opens the matching tab. */
+    private fun handleOpenTab(intent: Intent?) {
+        val name = intent?.getStringExtra(EXTRA_TAB) ?: return
+        openTab.value = Tab.entries.firstOrNull { it.name == name }
+    }
+
+    companion object {
+        const val EXTRA_TAB = "app.storm.TAB"
     }
 
     private fun handleShare(intent: Intent?) {
@@ -81,12 +109,25 @@ val NavBarHeight = 64.dp
 val NavBarGap = 14.dp
 
 @Composable
-fun StormRoot(container: AppContainer, sharedUri: Uri?, onShareHandled: () -> Unit) {
+fun StormRoot(
+    container: AppContainer,
+    sharedUri: Uri?,
+    onShareHandled: () -> Unit,
+    openTab: Tab? = null,
+    onOpenTabHandled: () -> Unit = {},
+) {
     val account by container.settings.account.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     var settingsOpen by rememberSaveable { mutableStateOf(account.token == null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(openTab) {
+        val target = openTab ?: return@LaunchedEffect
+        settingsOpen = false
+        tab = target
+        onOpenTabHandled()
+    }
 
     // A file shared from another app lands in the drive's top folder.
     LaunchedEffect(sharedUri) {

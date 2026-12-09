@@ -403,7 +403,7 @@ fun EventForm(
                     Pill(label, m in reminders, { reminders = if (m in reminders) reminders - m else reminders + m })
                 }
             }
-            Text("Reminders sync with the Mac. Phone notifications come in a later version.", style = MaterialTheme.typography.bodySmall,
+            Text("Pick none to use the default from Settings.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FormSection(StormIcons.Notes, "Notes") {

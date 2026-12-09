@@ -18,7 +18,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.provider.Settings as AndroidSettings
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.storm.core.OkHttpPocketBase
+import app.storm.core.ReminderPrefs
+import app.storm.reminders.ReminderScheduler
+import java.time.LocalTime
 import app.storm.sync.SyncState
 import app.storm.update.UpdateState
 import kotlinx.coroutines.launch
@@ -37,6 +45,10 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val reminders by c.settings.reminders.collectAsState()
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(ReminderScheduler.canNotify(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsAllowed = ReminderScheduler.canNotify(context) }
 
     SettingsContent(
         email = account.email, serverUrl = account.serverUrl, signedIn = account.token != null,
@@ -63,6 +75,16 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
         onOpenInstaller = { c.updater.openInstaller() },
         onGithubToken = { c.settings.githubToken = it },
         bottomSpace = bottomSpace,
+        reminders = reminders,
+        notificationsAllowed = notificationsAllowed,
+        onReminders = { c.settings.saveReminders(it) },
+        onAllowNotifications = {
+            context.startActivity(
+                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        },
     )
 }
 
@@ -90,6 +112,10 @@ fun SettingsContent(
     onOpenInstaller: () -> Unit,
     onGithubToken: (String) -> Unit,
     bottomSpace: Dp,
+    reminders: ReminderPrefs = ReminderPrefs(),
+    notificationsAllowed: Boolean = true,
+    onReminders: (ReminderPrefs) -> Unit = {},
+    onAllowNotifications: () -> Unit = {},
     lastSyncedText: (Instant) -> String = { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).format(it.atZone(ZoneId.systemDefault())) },
 ) {
     val colors = MaterialTheme.colorScheme
@@ -176,6 +202,10 @@ fun SettingsContent(
             }
         }
 
+        // ---- Reminders ----
+        SectionTitle("Reminders")
+        RemindersCard(reminders, notificationsAllowed, onReminders, onAllowNotifications)
+
         // ---- Updates ----
         SectionTitle("Updates")
         StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
@@ -217,5 +247,55 @@ fun SettingsContent(
             style = MaterialTheme.typography.bodySmall, color = colors.outline, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 28.dp, start = 40.dp, end = 40.dp),
         )
+    }
+}
+
+/** Reminder settings for this phone. The watch shows the same notifications, so there is nothing to set there. */
+@Composable
+private fun RemindersCard(
+    prefs: ReminderPrefs,
+    notificationsAllowed: Boolean,
+    onChange: (ReminderPrefs) -> Unit,
+    onAllowNotifications: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
+        SettingRow(
+            StormIcons.Bell, colors.primary, "Reminders on this phone",
+            when {
+                !prefs.enabled -> "Off"
+                !notificationsAllowed -> "Notifications are blocked for Storm"
+                else -> "Also shown on your watch"
+            },
+        ) {
+            Switch(
+                prefs.enabled, { onChange(prefs.copy(enabled = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = colors.primary, checkedThumbColor = Color.White,
+                    uncheckedTrackColor = colors.surfaceContainerHighest, uncheckedBorderColor = colors.outlineVariant,
+                ),
+            )
+        }
+        if (prefs.enabled) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!notificationsAllowed) {
+                    BrandButton("Allow notifications", onAllowNotifications, Modifier.fillMaxWidth(), icon = StormIcons.Bell)
+                }
+                Text("Before events", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                PillFlow {
+                    listOf(null to "Off", 5 to "5 min", 10 to "10 min", 15 to "15 min", 30 to "30 min", 60 to "1 hour").forEach { (m, label) ->
+                        Pill(label, prefs.eventMinutes == m, { onChange(prefs.copy(eventMinutes = m)) })
+                    }
+                }
+                Text("Events with their own reminder use that instead.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                Text("Tasks due today and all-day events", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                PillFlow {
+                    listOf<LocalTime?>(null, LocalTime.of(7, 0), LocalTime.of(8, 0), LocalTime.of(9, 0), LocalTime.of(12, 0), LocalTime.of(18, 0)).forEach { t ->
+                        Pill(t?.toString() ?: "Off", prefs.dailyAt == t, { onChange(prefs.copy(dailyAt = t)) })
+                    }
+                }
+            }
+        }
     }
 }
