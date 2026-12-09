@@ -57,7 +57,15 @@ fun List<Occurrence>.onDay(day: LocalDate, zone: ZoneId): List<Occurrence> {
 fun Occurrence.repeats() = event.recurrence?.frequency?.let { it != Frequency.none } == true
 
 @Composable
-fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp) {
+fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp, mode: CalendarMode = CalendarMode.Calendar, onMode: (CalendarMode) -> Unit = {}) {
+    androidx.compose.animation.Crossfade(mode, label = "calendar-mode") { m ->
+        if (m == CalendarMode.Timetable) TimetableScreen(bottomSpace, fabBottom, onMode)
+        else EventsCalendarScreen(bottomSpace, fabBottom, onMode)
+    }
+}
+
+@Composable
+private fun EventsCalendarScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (CalendarMode) -> Unit) {
     val c = container()
     val events by c.repo.eventsState.collectAsState()
     val projects by c.repo.projectsState.collectAsState()
@@ -73,6 +81,7 @@ fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp) {
             onSelect = { selectedEpoch = it.toEpochDay() },
             onOpen = { events2.editing = it },
             bottomSpace = bottomSpace,
+            onMode = onMode,
         )
         StormFab(
             StormIcons.Add, "New event", onClick = { events2.addingOn = selected },
@@ -132,6 +141,7 @@ fun CalendarContent(
     onSelect: (LocalDate) -> Unit,
     onOpen: (Occurrence) -> Unit,
     bottomSpace: Dp,
+    onMode: ((CalendarMode) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -147,6 +157,7 @@ fun CalendarContent(
             ScreenHeader(
                 selected.month.getDisplayName(JTextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.uppercase() },
                 eyebrow = "${selected.year} · Week ${selected.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
+                below = onMode?.let { m -> { CalendarModeSwitch(CalendarMode.Calendar, m) } },
             ) {
                 if (weekStart != today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) {
                     SoftButton("Today", { onSelect(today) }, Modifier.height(44.dp))

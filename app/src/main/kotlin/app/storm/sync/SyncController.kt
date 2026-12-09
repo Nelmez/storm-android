@@ -86,8 +86,12 @@ class SyncController(
         _state.value = when (outcome) {
             is SyncOutcome.Done -> SyncState(
                 lastSuccess = Instant.now(),
-                message = if (outcome.dropped.isEmpty()) "Up to date"
-                else "Up to date, but the server refused ${outcome.dropped.size} change(s): ${outcome.dropped.first()}",
+                message = when {
+                    outcome.dropped.isNotEmpty() -> "Up to date, but the server refused ${outcome.dropped.size} change(s): ${outcome.dropped.first()}"
+                    outcome.missing.isNotEmpty() -> "Synced, but your Mac's server needs the timetable update (1765300000_storm_timetable.js) " +
+                        "before ${outcome.missing.joinToString(" and ")} can sync. They're kept on the phone until then."
+                    else -> "Up to date"
+                },
             )
             is SyncOutcome.Offline -> _state.value.copy(
                 running = false,

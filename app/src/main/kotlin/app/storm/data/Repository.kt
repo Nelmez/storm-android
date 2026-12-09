@@ -4,6 +4,8 @@ import app.storm.core.CalendarEvent
 import app.storm.core.Collections
 import app.storm.core.DriveFile
 import app.storm.core.Folder
+import app.storm.core.Lesson
+import app.storm.core.Subject
 import app.storm.core.Project
 import app.storm.core.Task
 import app.storm.core.isDeleted
@@ -27,6 +29,8 @@ class Repository(private val dao: StormDao, private val sync: SyncController, sc
     val events: Flow<List<CalendarEvent>> = live(Collections.EVENTS).map { l -> l.mapNotNull(CalendarEvent::from) }
     val folders: Flow<List<Folder>> = live(Collections.FOLDERS).map { l -> l.map(Folder::from) }
     val files: Flow<List<DriveFile>> = live(Collections.FILES).map { l -> l.map(DriveFile::from) }
+    val subjects: Flow<List<Subject>> = live(Collections.SUBJECTS).map { l -> l.map(Subject::from).sortedBy { it.name.lowercase() } }
+    val lessons: Flow<List<Lesson>> = live(Collections.LESSONS).map { l -> l.mapNotNull(Lesson::from) }
 
     /** Ids of records with unsent changes, so the UI can mark them "waiting to sync". */
     val pendingIds: Flow<Set<String>> = dao.observeOutbox().map { ops -> ops.map { it.recordId }.toSet() }
@@ -39,6 +43,8 @@ class Repository(private val dao: StormDao, private val sync: SyncController, sc
     val projectsState: StateFlow<List<Project>> = projects.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val foldersState: StateFlow<List<Folder>> = folders.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val filesState: StateFlow<List<DriveFile>> = files.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val subjectsState: StateFlow<List<Subject>> = subjects.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val lessonsState: StateFlow<List<Lesson>> = lessons.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val pendingIdsState: StateFlow<Set<String>> = pendingIds.stateIn(scope, SharingStarted.Eagerly, emptySet())
     val pendingCountState: StateFlow<Int> = pendingCount.stateIn(scope, SharingStarted.Eagerly, 0)
 
