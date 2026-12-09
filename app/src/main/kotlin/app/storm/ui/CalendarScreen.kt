@@ -59,8 +59,8 @@ fun Occurrence.repeats() = event.recurrence?.frequency?.let { it != Frequency.no
 @Composable
 fun CalendarScreen(bottomSpace: Dp, fabBottom: Dp) {
     val c = container()
-    val events by c.repo.events.collectAsState(initial = emptyList())
-    val projects by c.repo.projects.collectAsState(initial = emptyList())
+    val events by c.repo.eventsState.collectAsState()
+    val projects by c.repo.projectsState.collectAsState()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
     var selectedEpoch by rememberSaveable { mutableStateOf(today.toEpochDay()) }

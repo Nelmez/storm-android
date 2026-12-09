@@ -20,7 +20,7 @@ class AppContainer(app: Application) {
     val db = StormDatabase.open(app)
     val settings = Settings(app)
     val sync = SyncController(app, RoomLocalStore(db), settings, scope)
-    val repo = Repository(db.dao(), sync)
+    val repo = Repository(db.dao(), sync, scope)
     val reminders = ReminderScheduler(app, repo, settings)
     val drive = DriveFiles(app, repo, sync)
     val updater = Updater(app, settings)

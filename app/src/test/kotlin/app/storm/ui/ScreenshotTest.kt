@@ -147,6 +147,23 @@ open class ScreenshotTest {
         }
     }
 
+    @Test fun themes() {
+        if (prefix.isNotEmpty()) return
+        listOf(AccentTheme.Forest to false, AccentTheme.Sunset to true, AccentTheme.Rose to false, AccentTheme.Graphite to true).forEach { (accent, dark) ->
+            captureRoboImage("build/screenshots/10-theme-${accent.name.lowercase()}-${if (dark) "dark" else "light"}.png") {
+                StormTheme(dark = dark, accent = accent) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        WithNav(Tab.Today) {
+                            TodayContent(now, zone, tasks, events, projects, emptySet(), SyncBadge("Synced", SyncBadge.Kind.Ok),
+                                {}, {}, {}, {}, {}, {}, {}, bottom)
+                            Fab()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun tasks() = shot("2-tasks") {
         WithNav(Tab.Tasks) {
             TasksContent(tasks, projects, setOf("t5"), today, zone, TaskFilter.Open, {}, {}, {}, {}, bottom)
@@ -191,6 +208,12 @@ open class ScreenshotTest {
             onCheckUpdates = {}, onInstall = {}, onOpenInstaller = {}, onGithubToken = {}, bottomSpace = 24.dp,
             lastSyncedText = { "10:24" },
         )
+    }
+
+    @Test fun appearance() = shot("5d-appearance") {
+        Column(Modifier.padding(top = 24.dp)) {
+            AppearanceCard(app.storm.data.ThemePrefs(accent = "Indigo", pureBlack = true), {})
+        }
     }
 
     @Test fun reminders() = shot("5c-reminders") {

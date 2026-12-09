@@ -46,9 +46,9 @@ data class FileUi(val file: DriveFile, val pending: Boolean, val offline: Boolea
 fun DriveScreen(bottomSpace: Dp, fabBottom: Dp, toast: (String) -> Unit) {
     val c = container()
     val context = LocalContext.current
-    val files by c.repo.files.collectAsState(initial = emptyList())
-    val folders by c.repo.folders.collectAsState(initial = emptyList())
-    val pending by c.repo.pendingIds.collectAsState(initial = emptySet())
+    val files by c.repo.filesState.collectAsState()
+    val folders by c.repo.foldersState.collectAsState()
+    val pending by c.repo.pendingIdsState.collectAsState()
     val scope = rememberCoroutineScope()
     var path by rememberSaveable { mutableStateOf("/") }
     var opening by remember { mutableStateOf<String?>(null) }

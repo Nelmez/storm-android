@@ -29,6 +29,12 @@ import app.storm.reminders.ReminderScheduler
 import java.time.LocalTime
 import app.storm.sync.SyncState
 import app.storm.update.UpdateState
+import app.storm.data.ThemeMode
+import app.storm.data.ThemePrefs
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -40,12 +46,13 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
     val c = container()
     val account by c.settings.account.collectAsState()
     val state by c.sync.state.collectAsState()
-    val pendingCount by c.repo.pendingCount.collectAsState(initial = 0)
+    val pendingCount by c.repo.pendingCountState.collectAsState()
     val update by c.updater.state.collectAsState()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val reminders by c.settings.reminders.collectAsState()
+    val theme by c.settings.theme.collectAsState()
     val context = LocalContext.current
     var notificationsAllowed by remember { mutableStateOf(ReminderScheduler.canNotify(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsAllowed = ReminderScheduler.canNotify(context) }
@@ -78,6 +85,8 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
         reminders = reminders,
         notificationsAllowed = notificationsAllowed,
         onReminders = { c.settings.saveReminders(it) },
+        theme = theme,
+        onTheme = { c.settings.saveTheme(it) },
         onAllowNotifications = {
             context.startActivity(
                 Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -116,6 +125,8 @@ fun SettingsContent(
     notificationsAllowed: Boolean = true,
     onReminders: (ReminderPrefs) -> Unit = {},
     onAllowNotifications: () -> Unit = {},
+    theme: ThemePrefs = ThemePrefs(),
+    onTheme: (ThemePrefs) -> Unit = {},
     lastSyncedText: (Instant) -> String = { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).format(it.atZone(ZoneId.systemDefault())) },
 ) {
     val colors = MaterialTheme.colorScheme
@@ -172,6 +183,10 @@ fun SettingsContent(
                 }
             }
         }
+
+        // ---- Appearance ----
+        SectionTitle("Appearance")
+        AppearanceCard(theme, onTheme)
 
         // ---- Server ----
         SectionTitle("Your Mac")
@@ -296,5 +311,78 @@ fun RemindersCard(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AppearanceCard(theme: ThemePrefs, onTheme: (ThemePrefs) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    StormCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding), padding = PaddingValues(20.dp)) {
+        Text("Theme", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(10.dp))
+        PillFlow {
+            ThemeMode.entries.forEach { m ->
+                Pill(
+                    when (m) { ThemeMode.System -> "Follow phone"; ThemeMode.Light -> "Light"; ThemeMode.Dark -> "Dark" },
+                    theme.mode == m, { onTheme(theme.copy(mode = m)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Colour", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(12.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (wallpaperColorsSupported) Swatch("Wallpaper", null, theme.wallpaper) { onTheme(theme.copy(wallpaper = true)) }
+            AccentTheme.entries.forEach { a ->
+                Swatch(a.label.removePrefix("Storm "), a, !theme.wallpaper && theme.accent == a.name) {
+                    onTheme(theme.copy(wallpaper = false, accent = a.name))
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        CardDivider(start = 0.dp)
+        Spacer(Modifier.height(4.dp))
+        SwitchRow("Pure black in dark mode", theme.pureBlack) { onTheme(theme.copy(pureBlack = it)) }
+        Text("Saves battery on the S25's OLED screen.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
+/** A round colour sample: the theme's primary on top, its container below (Material's theme picker look). */
+@Composable
+private fun Swatch(label: String, accent: AccentTheme?, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
+    val scheme = accent?.let { accentScheme(it, dark) }
+    Column(
+        Modifier.width(60.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(52.dp).clip(CircleShape)
+                .then(if (selected) Modifier.border(3.dp, colors.primary, CircleShape) else Modifier)
+                .padding(if (selected) 5.dp else 0.dp).clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (scheme != null) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).background(scheme.primary))
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        Box(Modifier.fillMaxHeight().weight(1f).background(scheme.primaryContainer))
+                        Box(Modifier.fillMaxHeight().weight(1f).background(scheme.surfaceContainerHighest))
+                    }
+                }
+            } else {
+                // Wallpaper: the phone's own colours (already applied when selected, so show the current scheme).
+                Box(Modifier.fillMaxSize().background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                    Icon(StormIcons.Image, null, Modifier.size(22.dp), tint = colors.primary)
+                }
+            }
+            if (selected) Box(Modifier.size(22.dp).clip(CircleShape).background(colors.surface.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+                Icon(StormIcons.Check, null, Modifier.size(16.dp), tint = colors.onSurface)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) colors.onSurface else colors.onSurfaceVariant, maxLines = 1)
     }
 }

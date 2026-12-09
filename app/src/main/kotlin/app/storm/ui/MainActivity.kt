@@ -13,6 +13,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -68,7 +83,15 @@ class MainActivity : ComponentActivity() {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            StormTheme {
+            val theme by container.settings.theme.collectAsState()
+            StormTheme(theme) {
+                // Status/navigation bar icons follow the app's light/dark choice, not only the system's.
+                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                LaunchedEffect(dark) {
+                    val t = android.graphics.Color.TRANSPARENT
+                    val style = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                }
                 StormRoot(container, sharedUri.value, { sharedUri.value = null }, openTab.value, { openTab.value = null })
             }
         }
@@ -159,12 +182,27 @@ fun StormRoot(
     val toast: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Each tab keeps its scroll position and state while you're on another tab.
+        val saveable = rememberSaveableStateHolder()
         AnimatedContent(
             targetState = if (settingsOpen) null else tab,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = {
+                when {
+                    // Settings slides over from the side and back (Material shared-axis X).
+                    targetState == null -> (slideInHorizontally(motionSpring()) { it / 5 } + fadeIn(tween(220, 60))) togetherWith
+                        (slideOutHorizontally(motionSpring()) { -it / 10 } + fadeOut(tween(90)))
+                    initialState == null -> (slideInHorizontally(motionSpring()) { -it / 10 } + fadeIn(tween(220, 60))) togetherWith
+                        (slideOutHorizontally(motionSpring()) { it / 5 } + fadeOut(tween(90)))
+                    // Tabs: Material fade-through (old fades out fast, new fades in and settles from 96 %).
+                    else -> (fadeIn(tween(210, delayMillis = 60, easing = LinearOutSlowInEasing)) +
+                        scaleIn(tween(210, delayMillis = 60, easing = LinearOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                        fadeOut(tween(70, easing = FastOutLinearInEasing))
+                }
+            },
             label = "screen",
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
         ) { target ->
+          saveable.SaveableStateProvider(target?.name ?: "settings") {
             when (target) {
                 null -> SettingsScreen(bottomSpace = navInset + 32.dp, onBack = { settingsOpen = false })
                 Tab.Today -> TodayScreen(bottomSpace, fabBottom, onSettings = { settingsOpen = true },
@@ -173,9 +211,15 @@ fun StormRoot(
                 Tab.Calendar -> CalendarScreen(bottomSpace, fabBottom)
                 Tab.Drive -> DriveScreen(bottomSpace, fabBottom, toast)
             }
+          }
         }
-        if (!settingsOpen) {
-            StormNavBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + NavBarGap))
+        AnimatedVisibility(
+            visible = !settingsOpen,
+            enter = slideInVertically(motionSpring()) { it } + fadeIn(),
+            exit = slideOutVertically(tween(160)) { it } + fadeOut(tween(120)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            StormNavBar(tab, { tab = it }, Modifier.padding(bottom = navInset + NavBarGap))
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabBottom + 60.dp)) { data ->
             Snackbar(
@@ -214,9 +258,14 @@ private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (selected) colors.primaryContainer else Color.Transparent, label = "nav-bg")
     val fg by animateColorAsState(if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant, label = "nav-fg")
+    val haptics = LocalHapticFeedback.current
     Row(
         Modifier.height(48.dp).clip(CircleShape).background(bg)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = ripple(bounded = true)) {
+                if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onClick()
+            }
+            .animateContentSize(motionSpring())
             .padding(horizontal = if (selected) 16.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -227,3 +276,6 @@ private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
         }
     }
 }
+
+/** One spring for all movement: quick, no bounce (Material "standard" feel). */
+fun <T> motionSpring() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)

@@ -47,9 +47,9 @@ enum class TaskFilter(val label: String) { Open("All open"), Today("Today"), Upc
 @Composable
 fun TasksScreen(bottomSpace: Dp, fabBottom: Dp) {
     val c = container()
-    val tasks by c.repo.tasks.collectAsState(initial = emptyList())
-    val projects by c.repo.projects.collectAsState(initial = emptyList())
-    val pending by c.repo.pendingIds.collectAsState(initial = emptySet())
+    val tasks by c.repo.tasksState.collectAsState()
+    val projects by c.repo.projectsState.collectAsState()
+    val pending by c.repo.pendingIdsState.collectAsState()
     var filter by rememberSaveable { mutableStateOf(TaskFilter.Open) }
     val actions = rememberTaskActions()
 

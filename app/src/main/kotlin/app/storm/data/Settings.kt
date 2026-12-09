@@ -6,6 +6,16 @@ import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+enum class ThemeMode { System, Light, Dark }
+
+/** Look of the app on this phone (not synced). accent is an AccentTheme name. */
+data class ThemePrefs(
+    val accent: String = "Indigo",
+    val wallpaper: Boolean = false,
+    val mode: ThemeMode = ThemeMode.System,
+    val pureBlack: Boolean = false,
+)
+
 data class Account(val serverUrl: String, val email: String, val token: String?)
 
 /**
@@ -60,6 +70,24 @@ class Settings(context: Context) {
             .putBoolean("remindersEnabled", value.enabled)
             .apply()
         _reminders.value = value
+    }
+
+    // ---------- Appearance (this phone only) ----------
+
+    private val _theme = MutableStateFlow(readTheme())
+    val theme: StateFlow<ThemePrefs> = _theme
+
+    private fun readTheme() = ThemePrefs(
+        accent = prefs.getString("themeAccent", "Indigo") ?: "Indigo",
+        wallpaper = prefs.getBoolean("themeWallpaper", false),
+        mode = runCatching { ThemeMode.valueOf(prefs.getString("themeMode", "System")!!) }.getOrDefault(ThemeMode.System),
+        pureBlack = prefs.getBoolean("themePureBlack", false),
+    )
+
+    fun saveTheme(value: ThemePrefs) {
+        prefs.edit().putString("themeAccent", value.accent).putBoolean("themeWallpaper", value.wallpaper)
+            .putString("themeMode", value.mode.name).putBoolean("themePureBlack", value.pureBlack).apply()
+        _theme.value = value
     }
 
     /** Whether Storm already asked for the notification permission once (Android 13+). */

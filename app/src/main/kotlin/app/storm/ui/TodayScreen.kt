@@ -41,12 +41,12 @@ fun SyncBadge.color(): Color = when (kind) {
 @Composable
 fun TodayScreen(bottomSpace: Dp, fabBottom: Dp, onSettings: () -> Unit, onCalendar: () -> Unit, onTasks: () -> Unit) {
     val c = container()
-    val tasks by c.repo.tasks.collectAsState(initial = emptyList())
-    val events by c.repo.events.collectAsState(initial = emptyList())
-    val projects by c.repo.projects.collectAsState(initial = emptyList())
-    val pending by c.repo.pendingIds.collectAsState(initial = emptySet())
+    val tasks by c.repo.tasksState.collectAsState()
+    val events by c.repo.eventsState.collectAsState()
+    val projects by c.repo.projectsState.collectAsState()
+    val pending by c.repo.pendingIdsState.collectAsState()
     val sync by c.sync.state.collectAsState()
-    val pendingCount by c.repo.pendingCount.collectAsState(initial = 0)
+    val pendingCount by c.repo.pendingCountState.collectAsState()
     val account by c.settings.account.collectAsState()
     val taskActions = rememberTaskActions()
     val eventActions = rememberEventActions()
