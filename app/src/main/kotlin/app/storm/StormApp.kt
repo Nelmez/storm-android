@@ -12,6 +12,7 @@ import app.storm.drive.PhotoBackup
 import app.storm.drive.Thumbnails
 import app.storm.reminders.ReminderScheduler
 import app.storm.update.Updater
+import app.storm.wear.WatchBridge
 import app.storm.sync.SyncController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ class AppContainer(app: Application) {
     val photoBackup = PhotoBackup(app, repo, sync)
     val thumbs = Thumbnails(app, sync, drive, photoBackup)
     val updater = Updater(app, settings)
+    val watch = WatchBridge(app, repo, settings)
     val weather = WeatherStore(app)
 }
 
@@ -52,6 +54,7 @@ class StormApp : Application() {
         container.reminders.start(container.scope)
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.sync)
         container.sync.schedulePeriodic()
+        container.watch.start(container.scope)
         container.offline.start(container.scope)
         container.photoBackup.schedule()
         // Fresh weather whenever the app comes to the front (at most every 30 minutes, see WeatherStore).

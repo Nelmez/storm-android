@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picture shown in the tile picker. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp" android:height="192dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <path android:fillColor="#FF0B0C14" android:pathData="M96,0A96,96 0,1 1,96 192A96,96 0,1 1,96 0Z" />
+    <path android:fillColor="#FF8B97FF" android:pathData="M76,30h40a4,4 0,0 1,0 8h-40a4,4 0,0 1,0 -8Z" />
+    <path android:fillColor="#FF161826" android:pathData="M36,58h120a16,16 0,0 1,16 16v36a16,16 0,0 1,-16 16h-120a16,16 0,0 1,-16 -16v-36a16,16 0,0 1,16 -16Z" />
+    <path android:fillColor="#FFECEDF7" android:pathData="M40,76h90a5,5 0,0 1,0 10h-90a5,5 0,0 1,0 -10Z" />
+    <path android:fillColor="#FF9A9DB8" android:pathData="M40,96h60a4,4 0,0 1,0 8h-60a4,4 0,0 1,0 -8Z" />
+    <path android:fillColor="#FF7A6BFA" android:pathData="M56,146h80a18,18 0,0 1,0 36h-80a18,18 0,0 1,0 -36Z" />
+</vector>

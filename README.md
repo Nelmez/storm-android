@@ -73,3 +73,16 @@ repo's history is burned; never reuse it.)
   built and tested (19 tests). Expect a few small fixes on the first Android Studio sync.
 - Plain HTTP is also allowed (Tailscale encrypts the link anyway), in case you point it at `http://100.x.y.z:8090`.
 - The sign-in token sits in app-private storage, not yet the Android Keystore.
+
+## Watch app (Wear OS)
+
+`wear/` is a companion for the Galaxy Watch8 Classic. It has no server login: the phone app sends it open tasks and
+the next 7 days of events over the Wearable Data Layer, and ticks made on the watch go back the same way (queued while
+the phone is out of range). Both apps must share the package name `app.storm` and the release signing key.
+
+Install on the watch (one time, from a Mac on the same Wi-Fi):
+1. Watch: Settings > About watch > Software information, tap Software version 5 times.
+2. Watch: Settings > Developer options, turn on ADB debugging and Wireless debugging. Tap Wireless debugging > Pair new device.
+3. Mac: `brew install android-platform-tools`, then `adb pair <ip>:<pair port>` with the code shown, then `adb connect <ip>:<port>` (the port on the Wireless debugging screen).
+4. Download `storm-wear.apk` from the latest release and run `adb install -r storm-wear.apk`.
+5. Turn Wireless debugging off again to save battery.
