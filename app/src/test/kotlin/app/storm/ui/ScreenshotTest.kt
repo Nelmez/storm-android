@@ -232,6 +232,16 @@ open class ScreenshotTest {
         }
     }
 
+    @Test fun photosSettings() = shot("4e-photos-settings") {
+        WithNav(Tab.Drive) {
+            PhotosContent(
+                photos.take(3),
+                BackupUi(app.storm.drive.BackupPrefs(enabled = true), app.storm.drive.BackupStatus(onPhone = 1240, backedUp = 1240, lastRun = now.atZone(zone).toInstant(), message = "Everything is backed up"), false, false),
+                {}, {}, {}, {}, {}, {}, bottom, zone, initialSettings = true,
+            ) { f, m -> FakeThumb(f, m) }
+        }
+    }
+
     @Test fun photosOff() = shot("4d-photos-off") {
         WithNav(Tab.Drive) {
             PhotosContent(

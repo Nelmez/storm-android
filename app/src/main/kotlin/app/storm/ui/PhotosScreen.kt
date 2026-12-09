@@ -169,11 +169,14 @@ fun PhotosContent(
     onOpen: (DriveFile) -> Unit,
     bottomSpace: Dp,
     zone: ZoneId = ZoneId.systemDefault(),
+    initialSettings: Boolean = false,
     thumb: @Composable (DriveFile, Modifier) -> Unit,
 ) {
     val byMonth = remember(photos) {
         photos.groupBy { f -> (f.takenAt ?: f.created ?: Instant.EPOCH).atZone(zone).let { it.year * 100 + it.monthValue } }
     }
+    var showSettings by remember { mutableStateOf(initialSettings) }
+
     LazyVerticalGrid(
         columns = GridCells.Adaptive(104.dp),
         modifier = Modifier.fillMaxSize(),
@@ -185,9 +188,15 @@ fun PhotosContent(
             ScreenHeader(
                 "Photos", eyebrow = "Drive",
                 subtitle = when (photos.size) { 0 -> "Backed-up photos from your phone"; 1 -> "1 photo or video"; else -> "${photos.size} photos and videos" },
-            ) { CircleButton(StormIcons.Left, "Back", onBack) }
+            ) {
+                CircleButton(StormIcons.Left, "Back", onBack)
+                if (backup.prefs.enabled) {
+                    Spacer(Modifier.width(8.dp))
+                    CircleButton(if (showSettings) StormIcons.Close else StormIcons.Gear, if (showSettings) "Hide backup settings" else "Backup settings", { showSettings = !showSettings })
+                }
+            }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { BackupCard(backup, onTurnOn, onPrefs, onBackupNow, onAllowAll) }
+        item(span = { GridItemSpan(maxLineSpan) }) { BackupCard(backup, showSettings, onTurnOn, onPrefs, onBackupNow, onAllowAll) }
         if (photos.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             EmptyState(DriveIcons.Photos, "No photos yet", if (backup.prefs.enabled) "They appear here as they reach your Mac." else "Turn on backup and your camera photos show up here, on your Mac too.")
         }
@@ -212,6 +221,7 @@ fun PhotosContent(
 @Composable
 private fun BackupCard(
     backup: BackupUi,
+    showSettings: Boolean,
     onTurnOn: (Boolean) -> Unit,
     onPrefs: (BackupPrefs) -> Unit,
     onBackupNow: () -> Unit,
@@ -291,7 +301,7 @@ private fun BackupCard(
             }
         }
 
-        StormCard(Modifier.fillMaxWidth()) {
+        if (showSettings) StormCard(Modifier.fillMaxWidth()) {
             ToggleRow(DriveIcons.Wifi, colors.primary, "Only on Wi-Fi", "Saves your mobile data", p.wifiOnly) { onPrefs(p.copy(wifiOnly = it)) }
             CardDivider()
             ToggleRow(DriveIcons.Charging, colors.tertiary, "Only while charging", "Back up now ignores this", p.chargingOnly) { onPrefs(p.copy(chargingOnly = it)) }
