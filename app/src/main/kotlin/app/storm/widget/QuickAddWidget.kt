@@ -52,7 +52,7 @@ fun QuickAddWidgetContent() {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     Row(
-        GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(28.dp).background(colors.widgetBackground).padding(6.dp),
+        GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(28.dp).background(colors.surface).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

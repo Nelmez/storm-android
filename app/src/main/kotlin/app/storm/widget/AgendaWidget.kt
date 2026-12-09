@@ -14,6 +14,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
@@ -126,7 +127,7 @@ fun AgendaWidgetContent(data: AgendaData) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     Column(
-        GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(colors.widgetBackground)
+        GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(colors.surface)
             .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 4.dp),
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -158,9 +159,17 @@ fun AgendaWidgetContent(data: AgendaData) {
                 }
             }
         } else {
-            LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(data.events, itemId = { it.stableId }) { ItemRow(it) }
-                items(data.tasks, itemId = { it.stableId }) { ItemRow(it) }
+            // A plain column (not a scrolling list): it renders the same on every launcher and shows how many
+            // rows fit the widget's current size, with "+N more" for the rest.
+            val all = data.events + data.tasks
+            val fits = ((LocalSize.current.height.value - 74f) / 50f).toInt().coerceAtLeast(1)
+            val shown = if (all.size > fits) all.take(maxOf(1, fits - 1)) else all
+            Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                shown.forEach { ItemRow(it) }
+                if (all.size > shown.size) {
+                    Text("+${all.size - shown.size} more", style = TextStyle(color = colors.onSurfaceVariant, fontSize = 12.sp),
+                        modifier = GlanceModifier.padding(start = 4.dp).clickable(actionStartActivity(openIntent(context, Tab.Today))))
+                }
             }
         }
     }
