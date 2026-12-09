@@ -41,7 +41,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi-night")
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenshotTest {
     private val zone: ZoneId = ZoneId.of("Europe/Warsaw")
     private val now = LocalDateTime.of(2026, 12, 9, 10, 24)
