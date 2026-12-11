@@ -60,7 +60,15 @@ class KredaImporter(private val context: Context, private val repo: Repository) 
 
     fun refreshState() { _state.value = read() }
 
-    private fun installed() = runCatching { context.packageManager.getPackageInfo(KREDA_PACKAGE, 0) }.isSuccess
+    /** A Kreda that shares its plan (1.3.0+): its provider is visible, or at least the app is. */
+    private fun installed(): Boolean {
+        val pm = context.packageManager
+        if (runCatching { pm.resolveContentProvider(AUTHORITY, 0) }.getOrNull() != null) return true
+        return permissionDefined()
+    }
+
+    /** Kreda 1.3.0+ defines the permission; older Kreda (or none) doesn't, and then there's nothing to ask for. */
+    fun permissionDefined(): Boolean = runCatching { context.packageManager.getPermissionInfo(PERMISSION, 0) }.isSuccess
     fun allowed() = ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     /** Turn the import on. [replaceManual]: the lessons typed in by hand are removed at the first import. */
@@ -95,7 +103,7 @@ class KredaImporter(private val context: Context, private val repo: Repository) 
     suspend fun importNow(): String? = lock.withLock {
         if (!prefs.getBoolean("enabled", false)) return null
         val message = when {
-            !installed() -> "Kreda isn't installed on this phone"
+            !installed() -> "Needs Kreda 1.3.0 or newer on this phone"
             !allowed() -> "Allow Storm to read Kreda's plan"
             else -> runCatching { apply() }.getOrElse { "Couldn't read Kreda's plan: ${it.message}" }
         }
@@ -160,6 +168,7 @@ class KredaImporter(private val context: Context, private val repo: Repository) 
     companion object {
         const val KREDA_PACKAGE = "app.kreda"
         const val PERMISSION = "app.kreda.permission.READ_TIMETABLE"
-        val LESSONS_URI: Uri = Uri.parse("content://app.kreda.timetable/lessons")
+        const val AUTHORITY = "app.kreda.timetable"
+        val LESSONS_URI: Uri = Uri.parse("content://$AUTHORITY/lessons")
     }
 }
