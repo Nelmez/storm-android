@@ -2,6 +2,9 @@ package app.storm.widget
 
 import app.storm.core.CalendarEvent
 import app.storm.core.Forecast
+import app.storm.core.Lesson
+import app.storm.core.Subject
+import app.storm.core.Timetable
 import app.storm.core.Project
 import app.storm.core.Task
 import app.storm.core.WeatherHour
@@ -37,7 +40,21 @@ data class AgendaData(
     /** First thing tomorrow, shown when today is empty. */
     val tomorrow: AgendaItem?,
     val doneToday: Int,
-)
+    /** Lessons not over yet today (the one on now included), and the one on now or next. */
+    val lessonsLeft: Int = 0,
+    val nextLesson: AgendaItem? = null,
+) {
+    /** What the widget says when no events or tasks are left; "All done" only once school is over too. */
+    val emptyHeadline: String get() {
+        val lessons = if (lessonsLeft == 1) "1 lesson" else "$lessonsLeft lessons"
+        return when {
+            lessonsLeft > 0 && doneToday > 0 -> "Tasks done, $lessons to go"
+            lessonsLeft > 0 -> "$lessons left today"
+            doneToday > 0 -> "All done for today"
+            else -> "Nothing left today"
+        }
+    }
+}
 
 /** Builds what the widget shows from the same data the Today screen uses. */
 fun buildAgenda(
@@ -48,6 +65,8 @@ fun buildAgenda(
     now: LocalDateTime,
     zone: ZoneId,
     fallbackColor: Int = 0xFF6D7BFF.toInt(),
+    subjects: List<Subject> = emptyList(),
+    lessons: List<Lesson> = emptyList(),
 ): AgendaData {
     val today = now.toLocalDate()
     val nowI = now.atZone(zone).toInstant()
@@ -80,6 +99,15 @@ fun buildAgenda(
             "Tomorrow · " + if (o.event.allDay) "all day" else o.start.atZone(zone).toLocalTime().format(timeFormat), color(o.event.project))
     }
 
+    val lessonsLeft = Timetable.lessonsLeft(lessons, now)
+    val nextLesson = Timetable.nowOrNext(lessons, now)?.let { (l, isNow) ->
+        val subject = subjects.firstOrNull { it.id == l.subject }
+        val room = l.room.ifBlank { subject?.room.orEmpty() }.let { if (it.isBlank()) "" else " · $it" }
+        val time = if (isNow) "Now · until ${l.end.format(timeFormat)}" else "${l.start.format(timeFormat)} – ${l.end.format(timeFormat)}"
+        AgendaItem(l.id, false, subject?.name?.takeIf { it.isNotBlank() } ?: "Lesson", time + room,
+            subject?.let { parseArgb(it.color) } ?: fallbackColor)
+    }
+
     return AgendaData(
         weekday = today.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())),
         date = today.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())),
@@ -88,6 +116,8 @@ fun buildAgenda(
         tasks = taskItems,
         tomorrow = tomorrow,
         doneToday = doneToday,
+        lessonsLeft = lessonsLeft.size,
+        nextLesson = nextLesson,
     )
 }
 
