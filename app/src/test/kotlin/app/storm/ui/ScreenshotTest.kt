@@ -450,6 +450,19 @@ open class ScreenshotTest {
         }
     }
 
+    @Test fun timetableFromKreda() = shot("10d-timetable-kreda") {
+        WithNav(Tab.Calendar) {
+            TimetableContent(
+                subjects, lessons, tasks, emptySet(), DayOfWeek.WEDNESDAY, now, zone, {}, {}, {}, {}, {}, {}, {}, {}, bottom,
+                kreda = app.storm.kreda.KredaState(
+                    installed = true, enabled = true, allowed = true,
+                    lastImport = now.minusMinutes(12).atZone(zone).toInstant(), kredaFetched = now.minusHours(1).atZone(zone).toInstant(),
+                ),
+            )
+            Fab()
+        }
+    }
+
     @Test fun calendarWithSwitch() = shot("3c-calendar-switch") {
         WithNav(Tab.Calendar) { CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom, onMode = {}); Fab() }
     }

@@ -16,6 +16,13 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <!-- Timetable import: read the lesson plan Kreda (the eduVULCAN app) shares. Kreda defines this permission. -->
+    <uses-permission android:name="app.kreda.permission.READ_TIMETABLE" />
+
+    <!-- Android 11+ only shows Storm the Kreda app (and its provider) when declared here. -->
+    <queries>
+        <package android:name="app.kreda" />
+    </queries>
 
     <application
         android:name=".StormApp"
