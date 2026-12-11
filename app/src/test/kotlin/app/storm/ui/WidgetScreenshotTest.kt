@@ -97,5 +97,16 @@ class WidgetScreenshotTest {
         AgendaWidgetContent(buildAgenda(emptyList(), events.takeLast(1), projects, forecast, now, zone))
     }
 
+    @Test fun agendaLessonsLeft() = render("13d-widget-agenda-lessons", 320, 170) {
+        val subjects = listOf(app.storm.core.Subject("s1", "Maths", "#F2B33D", "", "12"))
+        val lessons = listOf(
+            app.storm.core.Lesson("l1", "s1", today.dayOfWeek, java.time.LocalTime.of(11, 0), java.time.LocalTime.of(11, 45), ""),
+            app.storm.core.Lesson("l2", "s1", today.dayOfWeek, java.time.LocalTime.of(12, 0), java.time.LocalTime.of(12, 45), ""),
+        )
+        val data = buildAgenda(tasks.filter { it.completed }, emptyList(), projects, forecast, now, zone, subjects = subjects, lessons = lessons)
+        org.junit.Assert.assertEquals("Tasks done, 2 lessons to go", data.emptyHeadline)
+        AgendaWidgetContent(data)
+    }
+
     @Test fun quickAdd() = render("13c-widget-quick-add", 300, 64) { QuickAddWidgetContent() }
 }

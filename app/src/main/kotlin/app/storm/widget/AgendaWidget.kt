@@ -75,6 +75,7 @@ class AgendaWidget : GlanceAppWidget() {
         val data = buildAgenda(
             c.repo.tasks.first(), c.repo.events.first(), c.repo.projects.first(), c.weather.forecast.value,
             LocalDateTime.now(), ZoneId.systemDefault(),
+            subjects = c.repo.subjects.first(), lessons = c.repo.lessons.first(),
         )
         val theme = c.settings.theme.value
         provideContent {
@@ -151,9 +152,8 @@ fun AgendaWidgetContent(data: AgendaData) {
         val nothing = data.events.isEmpty() && data.tasks.isEmpty()
         if (nothing) {
             Column(GlanceModifier.fillMaxWidth().defaultWeight().clickable(actionStartActivity(openIntent(context, Tab.Calendar)))) {
-                Text(if (data.doneToday > 0) "All done for today" else "Nothing left today",
-                    style = TextStyle(color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
-                data.tomorrow?.let {
+                Text(data.emptyHeadline, style = TextStyle(color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+                (data.nextLesson ?: data.tomorrow)?.let {
                     Spacer(GlanceModifier.height(8.dp))
                     ItemRow(it)
                 }

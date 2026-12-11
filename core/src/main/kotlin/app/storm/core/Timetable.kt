@@ -25,6 +25,12 @@ object Timetable {
         return today.firstOrNull { it.start > t }?.let { it to false }
     }
 
+    /** Today's lessons that haven't ended yet at [now] (the one on now included), earliest first. */
+    fun lessonsLeft(lessons: List<Lesson>, now: LocalDateTime): List<Lesson> {
+        val t = now.toLocalTime()
+        return lessonsOn(lessons, now.toLocalDate()).filter { it.end > t }
+    }
+
     /** Open homework for [subjectId] due on [day]. */
     fun homeworkDue(tasks: List<Task>, subjectId: String, day: LocalDate, zone: ZoneId): List<Task> =
         tasks.filter { it.subject == subjectId && !it.completed && it.due?.atZone(zone)?.toLocalDate() == day }

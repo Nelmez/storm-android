@@ -41,6 +41,15 @@ class TimetableTest {
         assertNull(Timetable.nowOrNext(lessons, LocalDateTime.of(monday, LocalTime.of(10, 0))))
     }
 
+    @Test fun lessonsLeftCountsTheOneOnNow() {
+        fun left(h: Int, m: Int) = Timetable.lessonsLeft(lessons, LocalDateTime.of(monday, LocalTime.of(h, m))).map { it.id }
+        assertEquals(listOf("b", "a"), left(7, 0))
+        assertEquals(listOf("b", "a"), left(8, 30))
+        assertEquals(listOf("a"), left(8, 45))
+        assertEquals(emptyList<String>(), left(9, 45))
+        assertEquals(emptyList<String>(), Timetable.lessonsLeft(lessons, LocalDateTime.of(monday.plusDays(1), LocalTime.of(7, 0))).map { it.id })
+    }
+
     @Test fun lessonJsonRoundTrip() {
         val l = Lesson.from(jsonOf("id" to "x", "subject" to "s", "weekday" to 3, "start" to "8:05", "end" to "08:50", "room" to "12"))!!
         assertEquals(DayOfWeek.WEDNESDAY, l.weekday)

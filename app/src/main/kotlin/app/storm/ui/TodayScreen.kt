@@ -137,6 +137,7 @@ fun TodayContent(
     val colorByProject = projects.associate { it.id to parseHex(it.color) }
     val subjectById = subjects.associateBy { it.id }
     val todaysLessons = Timetable.lessonsOn(lessons, today)
+    val lessonsLeft = Timetable.lessonsLeft(lessons, now)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace)) {
         item {
@@ -149,7 +150,10 @@ fun TodayContent(
                 CircleButton(StormIcons.Gear, "Settings", onSettings)
             }
         }
-        item { HeroCard(openToday, doneToday, overdue.size, upcoming.size, timed.size, onTasks) }
+        item {
+            HeroCard(openToday, doneToday, overdue.size, upcoming.size, timed.size, onTasks,
+                lessonsLeft = lessonsLeft.size, lessonsTotal = todaysLessons.size, lessonTag = lessonTag(lessons, subjectById, now))
+        }
         if (forecast?.now(nowI) != null) item {
             WeatherCard(forecast, placeName, nowI, zone, Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp), onClick = onCalendar)
         }
@@ -182,8 +186,7 @@ fun TodayContent(
         }
 
         if (todaysLessons.isNotEmpty()) {
-            val left = todaysLessons.count { it.end > now.toLocalTime() }
-            item { SectionTitle("Lessons", count = left.takeIf { it > 0 }) { TextLink("Timetable", onTimetable) } }
+            item { SectionTitle("Lessons", count = lessonsLeft.size.takeIf { it > 0 }) { TextLink("Timetable", onTimetable) } }
             item { TodayLessonsCard(todaysLessons, subjectById, now, onTimetable, Modifier.padding(horizontal = ScreenPadding)) }
         }
 
@@ -217,24 +220,42 @@ private fun TextLink(text: String, onClick: () -> Unit) {
     )
 }
 
-/** Headline for the summary card: tasks first, then events, "Nothing planned" only when both are empty. */
-fun todayHeadline(open: Int, done: Int, eventsLeft: Int, eventsTotal: Int): String {
+/**
+ * Headline for the summary card: tasks first, then lessons, then events. "All done for today" only once
+ * today's tasks are ticked and the last lesson is over; "Nothing planned" only when the day was empty.
+ * The Mac has the same wording (Theme.swift todayHeadline).
+ */
+fun todayHeadline(open: Int, done: Int, eventsLeft: Int, eventsTotal: Int, lessonsLeft: Int = 0, lessonsTotal: Int = 0): String {
     fun events(n: Int) = if (n == 1) "1 event" else "$n events"
+    fun lessons(n: Int) = if (n == 1) "1 lesson" else "$n lessons"
     return when {
         open == 1 -> "1 task left"
         open > 1 -> "$open tasks left"
+        done > 0 && lessonsLeft > 0 -> "Tasks done, ${lessons(lessonsLeft)} to go"
+        lessonsLeft > 0 && lessonsLeft == lessonsTotal -> "${lessons(lessonsLeft)} today"
+        lessonsLeft > 0 -> "${lessons(lessonsLeft)} left"
         done > 0 && eventsLeft > 0 -> "Tasks done, ${events(eventsLeft)} to go"
         done > 0 -> "All done for today"
         eventsLeft > 0 && eventsLeft == eventsTotal -> "${events(eventsLeft)} today"
         eventsLeft > 0 -> "${events(eventsLeft)} left today"
-        eventsTotal > 0 -> "Done for the day"
+        eventsTotal > 0 || lessonsTotal > 0 -> "Done for the day"
         else -> "Nothing planned"
     }
 }
 
+/** "Now: Maths until 10:45" or "Next: Maths 10:00" for the summary card, or null when school is over. */
+fun lessonTag(lessons: List<Lesson>, subjectById: Map<String, Subject>, now: LocalDateTime): String? {
+    val (lesson, isNow) = Timetable.nowOrNext(lessons, now) ?: return null
+    val name = subjectById[lesson.subject]?.name?.takeIf { it.isNotBlank() } ?: "Lesson"
+    return if (isNow) "Now: $name until ${lesson.end.format(timeFormat)}" else "Next: $name ${lesson.start.format(timeFormat)}"
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeroCard(open: Int, done: Int, overdue: Int, eventsLeft: Int, eventsTotal: Int, onClick: () -> Unit) {
+private fun HeroCard(
+    open: Int, done: Int, overdue: Int, eventsLeft: Int, eventsTotal: Int, onClick: () -> Unit,
+    lessonsLeft: Int = 0, lessonsTotal: Int = 0, lessonTag: String? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val total = open + done
     val progress = if (total == 0) 0f else done.toFloat() / total
@@ -246,14 +267,15 @@ private fun HeroCard(open: Int, done: Int, overdue: Int, eventsLeft: Int, events
             Column(Modifier.weight(1f)) {
                 Text("Today", style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
                 Spacer(Modifier.height(4.dp))
-                Text(todayHeadline(open, done, eventsLeft, eventsTotal), style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
+                Text(todayHeadline(open, done, eventsLeft, eventsTotal, lessonsLeft, lessonsTotal), style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when {
                         total > 0 -> HeroTag(if (eventsTotal == 1) "1 event" else "$eventsTotal events")
-                        eventsTotal > 0 -> HeroTag("No tasks due")
+                        eventsTotal > 0 || lessonsTotal > 0 -> HeroTag("No tasks due")
                         else -> HeroTag("No tasks or events")
                     }
+                    if (lessonTag != null) HeroTag(lessonTag)
                     if (overdue > 0) HeroTag("$overdue overdue", colors.error)
                 }
             }
