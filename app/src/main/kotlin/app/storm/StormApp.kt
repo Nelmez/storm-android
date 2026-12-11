@@ -10,6 +10,7 @@ import app.storm.drive.DriveFiles
 import app.storm.drive.OfflineFiles
 import app.storm.drive.PhotoBackup
 import app.storm.drive.Thumbnails
+import app.storm.kreda.KredaImporter
 import app.storm.reminders.ReminderScheduler
 import app.storm.update.Updater
 import app.storm.wear.WatchBridge
@@ -42,6 +43,7 @@ class AppContainer(app: Application) {
     val updater = Updater(app, settings)
     val watch = WatchBridge(app, repo, settings)
     val weather = WeatherStore(app)
+    val kreda = KredaImporter(app, repo)
 }
 
 class StormApp : Application() {
@@ -57,6 +59,7 @@ class StormApp : Application() {
         container.watch.start(container.scope)
         container.offline.start(container.scope)
         container.photoBackup.schedule()
+        container.kreda.start(container.scope)
         // Fresh weather whenever the app comes to the front (at most every 30 minutes, see WeatherStore).
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { container.scope.launch { container.weather.refresh() } }

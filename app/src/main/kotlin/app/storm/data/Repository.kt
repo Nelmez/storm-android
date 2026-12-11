@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import app.storm.core.str
 import kotlinx.serialization.json.JsonObject
 
 /** What the screens read and write. Reads come only from the local database (local-first). */
@@ -47,6 +49,10 @@ class Repository(private val dao: StormDao, private val sync: SyncController, sc
     val lessonsState: StateFlow<List<Lesson>> = lessons.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val pendingIdsState: StateFlow<Set<String>> = pendingIds.stateIn(scope, SharingStarted.Eagerly, emptySet())
     val pendingCountState: StateFlow<Int> = pendingCount.stateIn(scope, SharingStarted.Eagerly, 0)
+
+    /** Every id in [collection], deleted ones included (a deleted record's id can't be created again). */
+    suspend fun allIds(collection: String): Set<String> =
+        dao.observe(collection).first().map { RoomLocalStore.parse(it.json).str("id") }.toSet()
 
     suspend fun create(collection: String, fields: JsonObject, filePath: String? = null, id: String? = null): String {
         val newId = if (id == null) sync.engine.create(collection, fields, filePath)
