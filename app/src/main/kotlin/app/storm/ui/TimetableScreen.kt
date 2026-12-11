@@ -530,6 +530,12 @@ fun LessonForm(
         onSave(jsonOf(*fields.toList().toTypedArray()), newSubject?.trim()?.takeIf { creating })
     }
     val body: @Composable ColumnScope.() -> Unit = {
+        if (initial != null && KredaImport.isImported(initial.id)) {
+            Text(
+                "This lesson comes from Kreda. Changes are replaced at the next import, so fix it in the school diary.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            )
+        }
         FormSection(StormIcons.School, "Subject") {
             PillFlow {
                 subjects.forEach { s ->
