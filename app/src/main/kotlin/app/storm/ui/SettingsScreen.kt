@@ -99,6 +99,10 @@ fun SettingsScreen(bottomSpace: Dp, onBack: () -> Unit) {
         weather = weather,
         onWeatherEnabled = { on -> c.weather.setEnabled(on); if (on) scope.launch { c.weather.refresh() } },
         onPickPlace = { pickingPlace = true },
+        kredaSlot = {
+            val lessons by c.repo.lessonsState.collectAsState()
+            KredaHost(lessons) { k, onKreda -> KredaCard(k, lessons.any { app.storm.core.KredaImport.isImported(it.id) }, onKreda) }
+        },
         onAllowNotifications = {
             context.startActivity(
                 Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -142,6 +146,7 @@ fun SettingsContent(
     weather: WeatherPrefs = WeatherPrefs(),
     onWeatherEnabled: (Boolean) -> Unit = {},
     onPickPlace: () -> Unit = {},
+    kredaSlot: @Composable () -> Unit = {},
     lastSyncedText: (Instant) -> String = { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).format(it.atZone(ZoneId.systemDefault())) },
 ) {
     val colors = MaterialTheme.colorScheme
@@ -206,6 +211,10 @@ fun SettingsContent(
         // ---- Weather ----
         SectionTitle("Weather")
         WeatherSettingsCard(weather, onWeatherEnabled, onPickPlace)
+
+        // ---- School timetable (Kreda) ----
+        SectionTitle("School timetable")
+        kredaSlot()
 
         // ---- Server ----
         SectionTitle("Your Mac")

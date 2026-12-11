@@ -86,21 +86,8 @@ fun TimetableScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (CalendarMode) -> Un
     val actions = remember { TimetableActions() }
     val taskActions = rememberTaskActions()
     val zone = ZoneId.systemDefault()
-    val kreda by c.kreda.state.collectAsState()
-    var kredaAsk by remember { mutableStateOf<KredaAsk?>(null) }
-    val scope = rememberCoroutineScope()
-    val askKreda = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        c.kreda.refreshState()
-        scope.launch { c.kreda.importNow() }
-    }
-    fun startKreda(replaceManual: Boolean) {
-        kredaAsk = null
-        c.kreda.enable(replaceManual)
-        if (c.kreda.allowed()) scope.launch { c.kreda.importNow() } else askKreda.launch(KredaImporter.PERMISSION)
-    }
-    LaunchedEffect(Unit) { c.kreda.refreshState() }
-    val manualCount = lessons.count { !KredaImport.isImported(it.id) }
 
+    KredaHost(lessons) { kreda, onKreda ->
     Box(Modifier.fillMaxSize()) {
         TimetableContent(
             subjects = subjects, lessons = lessons, tasks = tasks, pending = pending, selected = selected,
@@ -111,16 +98,7 @@ fun TimetableScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (CalendarMode) -> Un
             onAddSubject = { actions.addingSubject = true },
             onToggleTask = taskActions.toggle, onOpenTask = taskActions.open,
             onMode = onMode, bottomSpace = bottomSpace,
-            kreda = kreda,
-            onKreda = {
-                when {
-                    !kreda.enabled && manualCount > 0 -> kredaAsk = KredaAsk.Start
-                    !kreda.enabled -> startKreda(false)
-                    !kreda.installed -> kredaAsk = KredaAsk.Manage
-                    !kreda.allowed -> askKreda.launch(KredaImporter.PERMISSION)
-                    else -> kredaAsk = KredaAsk.Manage
-                }
-            },
+            kreda = kreda, onKreda = onKreda,
         )
         StormFab(
             StormIcons.Add, "Add lesson",
@@ -128,55 +106,11 @@ fun TimetableScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (CalendarMode) -> Un
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
         )
     }
+    }
     TimetableDialogs(actions, subjects, lessons)
     TaskDialogs(taskActions, projects, subjects)
-    KredaDialogs(
-        kredaAsk, manualCount, onDismiss = { kredaAsk = null }, onStart = ::startKreda,
-        onUpdate = { kredaAsk = null; scope.launch { c.kreda.importNow() } },
-        onStop = { kredaAsk = null; c.kreda.disable() },
-    )
 }
 
-/** Tapping the Kreda card: turn the import on (asking about hand-typed lessons and for Kreda's permission), or manage it. */
-@Composable
-fun KredaDialogs(asking: KredaAsk?, manualCount: Int, onDismiss: () -> Unit, onStart: (replaceManual: Boolean) -> Unit, onUpdate: () -> Unit, onStop: () -> Unit) {
-    when (asking) {
-        null -> {}
-        KredaAsk.Start -> AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Import from Kreda?") },
-            text = {
-                Text(
-                    "Storm will keep your timetable in step with Kreda's plan, on this phone and your Mac. " +
-                        "You already typed in $manualCount lesson(s). Replace them with Kreda's, or keep them as well?",
-                )
-            },
-            confirmButton = { TextButton(onClick = { onStart(true) }) { Text("Replace mine") } },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { onStart(false) }) { Text("Keep both") }
-                }
-            },
-        )
-        KredaAsk.Manage -> AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Kreda import") },
-            text = {
-                Text(
-                    "Storm checks Kreda's plan about every 30 minutes. Lessons from Kreda are replaced at each check, so change them in " +
-                        "the school diary, not here. Stopping keeps the lessons you have now.",
-                )
-            },
-            confirmButton = { TextButton(onClick = onUpdate) { Text("Update now") } },
-            dismissButton = { TextButton(onClick = onStop) { Text("Stop importing", color = MaterialTheme.colorScheme.error) } },
-        )
-    }
-}
-
-enum class KredaAsk { Start, Manage }
 
 private val kredaTimeFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
 
@@ -186,8 +120,8 @@ fun KredaCard(kreda: KredaState, hasImported: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     fun Instant.text() = kredaTimeFormat.format(atZone(ZoneId.systemDefault()))
     val subtitle = when {
+        !kreda.installed -> "Needs Kreda 1.3.0 or newer on this phone"
         !kreda.enabled -> if (hasImported) "Import stopped. Tap to turn it back on" else "Fill in your timetable from the school diary"
-        !kreda.installed -> "Kreda isn't installed on this phone"
         !kreda.allowed -> "Tap to allow Storm to read Kreda's plan"
         kreda.lastImport != null -> listOfNotNull(
             "Updated ${kreda.lastImport.text()}",
@@ -302,7 +236,7 @@ fun TimetableContent(
                 below = { CalendarModeSwitch(CalendarMode.Timetable, onMode) },
             )
         }
-        if (kreda.installed || kreda.enabled) item {
+        item {
             KredaCard(kreda, lessons.any { KredaImport.isImported(it.id) }, onKreda)
         }
         if (subjects.isEmpty()) {

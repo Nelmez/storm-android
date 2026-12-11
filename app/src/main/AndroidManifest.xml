@@ -22,6 +22,7 @@
     <!-- Android 11+ only shows Storm the Kreda app (and its provider) when declared here. -->
     <queries>
         <package android:name="app.kreda" />
+        <provider android:authorities="app.kreda.timetable" />
     </queries>
 
     <application
