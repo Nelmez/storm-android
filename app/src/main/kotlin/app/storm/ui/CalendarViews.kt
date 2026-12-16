@@ -65,7 +65,7 @@ private object ViewIcons {
         .addPath(pathData = androidx.compose.ui.graphics.vector.addPathNodes(path), fill = androidx.compose.ui.graphics.SolidColor(Color.Black))
         .build()
 
-    val Week = icon("view_week", "M5 5h2.5c1.1 0 2 .9 2 2v10c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V7c0-1.1.9-2 2-2zm5.75 0h2.5c1.1 0 2 .9 2 2v10c0 1.1-.9 2-2 2h-2.5c-1.1 0-2-.9-2-2V7c0-1.1.9-2 2-2zM16.5 5H19c1.1 0 2 .9 2 2v10c0 1.1-.9 2-2 2h-2.5c-1.1 0-2-.9-2-2V7c0-1.1.9-2 2-2z")
+    val Week = icon("view_week", "M3 5h4v14H3zm7 0h4v14h-4zm7 0h4v14h-4z")
     val Month = icon("view_month", "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z")
     val Agenda = icon("view_agenda", "M3 5h3v3H3zm5 .5h13v2H8zM3 10.5h3v3H3zm5 .5h13v2H8zM3 16h3v3H3zm5 .5h13v2H8z")
 }
@@ -380,7 +380,7 @@ private fun MonthGrid(
     val gridEnd = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).plusDays(1)
     val weeks = (ChronoUnit.DAYS.between(gridStart, gridEnd) / 7).toInt()
     val occurrences = remember(events, gridStart, gridEnd) { occurrencesBetween(events, gridStart, gridEnd, zone) }
-    val cellHeight = (60 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+    val cellHeight = (64 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
     val swipeThreshold = with(LocalDensity.current) { 60.dp.toPx() }
 
     Column(
@@ -442,10 +442,13 @@ private fun MonthCell(day: LocalDate, inMonth: Boolean, isSelected: Boolean, isT
         }
         Spacer(Modifier.height(5.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            bars.take(3).forEach { Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(it)) }
-        }
-        if (bars.size > 3) {
-            Text("+${bars.size - 3}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
+            // Room for three lines: with more events, two bars and a "+n" count.
+            val shown = if (bars.size > 3) 2 else bars.size
+            bars.take(shown).forEach { Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(it)) }
+            if (bars.size > 3) Text(
+                "+${bars.size - shown}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = MaterialTheme.typography.labelSmall.fontSize,
+            )
         }
     }
 }
