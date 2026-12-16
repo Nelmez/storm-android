@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -142,6 +143,8 @@ fun TaskDialogs(actions: TaskActions, projects: List<Project>, subjects: List<Su
     if (actions.adding) {
         ModalBottomSheet(
             onDismissRequest = { actions.adding = false },
+            // Open fully: half-open, the pinned Add button would sit below the screen edge.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
         ) {
@@ -415,7 +418,14 @@ fun QuickAddContent(
         title = ""
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // The options scroll and the Add button stays pinned underneath them, so a long subject list
+    // can neither push the button off the sheet nor squash it when the keyboard takes half the screen.
+    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .padding(horizontal = ScreenPadding).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         val presetSubject = initialSubject?.let { id -> subjects.firstOrNull { it.id == id } }
         Text(if (presetSubject != null) "${presetSubject.name} homework" else "New task", style = MaterialTheme.typography.titleLarge)
         SoftField(
@@ -447,7 +457,13 @@ fun QuickAddContent(
                 Pill(sub.name, subjectId == sub.id, { subjectId = if (subjectId == sub.id) null else sub.id }, dot = parseHex(sub.color) ?: colors.outline)
             }
         }
-        PrimaryButton("Add task", { submit() }, Modifier.fillMaxWidth(), enabled = title.isNotBlank(), icon = StormIcons.Add)
+    }
+    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+    PrimaryButton(
+        "Add task", { submit() },
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 12.dp, bottom = 16.dp),
+        enabled = title.isNotBlank(), icon = StormIcons.Add,
+    )
     }
 }
 
