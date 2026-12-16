@@ -53,7 +53,7 @@ fun occurrencesBetween(events: List<CalendarEvent>, from: LocalDate, to: LocalDa
 fun List<Occurrence>.onDay(day: LocalDate, zone: ZoneId): List<Occurrence> {
     val start = day.atStartOfDay(zone).toInstant()
     val end = day.plusDays(1).atStartOfDay(zone).toInstant()
-    return filter { it.start < end && it.end >= start }.sortedWith(compareBy({ !it.event.allDay }, { it.start }))
+    return filter { it.start < end && (it.end > start || it.start >= start) }.sortedWith(compareBy({ !it.event.allDay }, { it.start }))
 }
 
 fun Occurrence.repeats() = event.recurrence?.frequency?.let { it != Frequency.none } == true
