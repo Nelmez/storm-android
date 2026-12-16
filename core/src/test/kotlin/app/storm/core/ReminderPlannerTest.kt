@@ -64,4 +64,25 @@ class ReminderPlannerTest {
         val plan = ReminderPlanner.plan(listOf(task("t", "2027-01-11T12:00")), listOf(event("a", "2027-01-11T14:00")), ReminderPrefs(enabled = false), now, zone)
         assertTrue(plan.isEmpty())
     }
+
+    private fun timed(id: String, day: String, time: String, reminders: List<Int> = emptyList()) =
+        Task(id, "Task $id", "", false, at("${day}T12:00"), Priority.medium, null, dueTime = LocalTime.parse(time), reminders = reminders)
+
+    @Test fun timedTaskRemindsAtItsTimeInsteadOfTheMorning() {
+        val plan = ReminderPlanner.plan(listOf(timed("t", "2027-01-11", "15:30")), emptyList(), ReminderPrefs(), now, zone)
+        assertEquals(listOf("2027-01-11T15:30"), plan.map(::local))
+        assertEquals("Due now · 15:30", plan[0].text)
+        assertEquals(PlannedReminder.Kind.TASK, plan[0].kind)
+    }
+
+    @Test fun timedTaskUsesItsOwnLeadTimes() {
+        val plan = ReminderPlanner.plan(listOf(timed("t", "2027-01-12", "09:00", listOf(60, 1440))), emptyList(), ReminderPrefs(), now, zone)
+        assertEquals(listOf("2027-01-11T09:00", "2027-01-12T08:00"), plan.map(::local))
+        assertEquals("Due in 1 hour · 09:00", plan[1].text)
+    }
+
+    @Test fun timedTaskStillRemindsWhenTheMorningReminderIsOff() {
+        val plan = ReminderPlanner.plan(listOf(timed("t", "2027-01-11", "15:30")), emptyList(), ReminderPrefs(dailyAt = null), now, zone)
+        assertEquals(1, plan.size)
+    }
 }

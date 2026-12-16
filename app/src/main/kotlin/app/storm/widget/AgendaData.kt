@@ -87,10 +87,10 @@ fun buildAgenda(
 
     fun day(t: Task) = t.due?.atZone(zone)?.toLocalDate()
     val open = tasks.filter { !it.completed && day(it)?.let { d -> !d.isAfter(today) } == true }
-        .sortedWith(compareBy({ day(it) == today }, { -it.priority.ordinal }, { it.title.lowercase() }))
+        .sortedWith(compareBy<Task>({ day(it) == today }, { it.dueTime == null }, { it.dueTime }, { -it.priority.ordinal }, { it.title.lowercase() }))
     val taskItems = open.map { t ->
         val overdue = day(t)!!.isBefore(today)
-        AgendaItem(t.id, true, t.title, if (overdue) "Overdue" else "Today", color(t.project), overdue = overdue)
+        AgendaItem(t.id, true, t.title, if (overdue) "Overdue" else t.dueTime?.let { "Today · ${it.format(timeFormat)}" } ?: "Today", color(t.project), overdue = overdue)
     }
     val doneToday = tasks.count { it.completed && day(it) == today }
 

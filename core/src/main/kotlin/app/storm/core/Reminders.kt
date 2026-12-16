@@ -41,6 +41,8 @@ data class PlannedReminder(
  * - Timed events: each of the event's own reminders (minutes before start); if it has none, [ReminderPrefs.eventMinutes].
  * - All-day events: on the day, at [ReminderPrefs.dailyAt].
  * - Open tasks with a due date: on the due day, at [ReminderPrefs.dailyAt].
+ * - Open tasks with a due time: each of the task's own reminders (minutes before, none = at the due time), instead of
+ *   the daily one, so a timed task alerts once at its time rather than also at 08:00.
  * - Nothing in the past is scheduled (no burst of stale alerts after the phone was off).
  */
 object ReminderPlanner {
@@ -87,9 +89,20 @@ object ReminderPlanner {
         }
 
         val at = prefs.dailyAt
+        for (t in tasks) {
+            if (t.completed) continue
+            val dueAt = t.dueAt(zone) ?: continue
+            val title = t.title.ifBlank { "Task" }
+            val clock = time.format(dueAt.atZone(zone))
+            for (m in t.reminders.filter { it >= 0 }.toSet().ifEmpty { setOf(0) }) {
+                val text = if (m == 0) "Due now · $clock" else "Due in ${describe(m)} · $clock"
+                add(PlannedReminder("t:${t.id}:${dueAt.toEpochMilli()}:$m", dueAt.minus(Duration.ofMinutes(m.toLong())), PlannedReminder.Kind.TASK, t.id,
+                    title, if (t.priority == Priority.high) "$text · high priority" else text))
+            }
+        }
         if (at != null) {
             for (t in tasks) {
-                if (t.completed) continue
+                if (t.completed || t.dueTime != null) continue
                 val due = t.due ?: continue
                 val day = LocalDate.ofInstant(due, zone)
                 add(PlannedReminder("t:${t.id}:$day", day.atTime(at).atZone(zone).toInstant(), PlannedReminder.Kind.TASK, t.id,

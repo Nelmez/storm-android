@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.storm.core.Collections
+import app.storm.core.Lesson
 import app.storm.core.Frequency
 import app.storm.core.RecurrenceRule
 import app.storm.core.TaskRepeat
@@ -45,6 +46,7 @@ import app.storm.core.jsonOf
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -182,9 +184,9 @@ fun TasksContent(
     val colors = MaterialTheme.colorScheme
     fun day(t: Task): LocalDate? = t.due?.atZone(zone)?.toLocalDate()
     val open = tasks.filter { !it.completed }
-    val overdue = open.filter { day(it)?.isBefore(today) == true }.sortedBy { it.due }
-    val dueToday = open.filter { day(it) == today }.sortedByDescending { it.priority.ordinal }
-    val upcoming = open.filter { day(it)?.isAfter(today) == true }.sortedBy { it.due }
+    val overdue = open.filter { day(it)?.isBefore(today) == true }.sortedBy { it.sortKey }
+    val dueToday = open.filter { day(it) == today }.sortedWith(compareBy<Task>({ it.dueTime == null }, { it.dueTime }, { -it.priority.ordinal }))
+    val upcoming = open.filter { day(it)?.isAfter(today) == true }.sortedBy { it.sortKey }
     val someday = open.filter { it.due == null }.sortedByDescending { it.priority.ordinal }
     val done = tasks.filter { it.completed }.sortedByDescending { it.due }
     val projectById = projects.associateBy { it.id }
@@ -358,7 +360,11 @@ fun TaskRow(
                 FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (due != null) {
                         val late = due.isBefore(today) && !task.completed
-                        MetaTag(StormIcons.Calendar, dueLabel(due, today), if (late) colors.error else colors.onSurfaceVariant)
+                        MetaTag(
+                            if (task.dueTime != null) StormIcons.Clock else StormIcons.Calendar,
+                            dueLabel(due, today) + (task.dueTime?.let { " · ${it.format(timeFormat)}" } ?: ""),
+                            if (late) colors.error else colors.onSurfaceVariant,
+                        )
                     }
                     if (task.priority == Priority.high && !task.completed) MetaTag(StormIcons.Flag, "High", colors.secondary)
                     TaskRepeat.label(task.recurrence)?.let { MetaTag(StormIcons.Repeat, it, colors.onSurfaceVariant) }
@@ -411,6 +417,7 @@ fun QuickAddContent(
     var projectId by remember { mutableStateOf<String?>(null) }
     var subjectId by remember { mutableStateOf(initialSubject) }
     var repeat by remember { mutableStateOf(RecurrenceRule()) }
+    var dueTime by remember { mutableStateOf<LocalTime?>(null) }
     val colors = MaterialTheme.colorScheme
     fun submit() {
         val t = title.trim()
@@ -419,6 +426,7 @@ fun QuickAddContent(
             "title" to t, "notes" to "", "completed" to false, "priority" to priority.name,
             "due" to (due?.let { Task.dueAtNoon(it) } ?: ""), "project" to (projectId ?: ""),
             "subject" to (subjectId ?: ""), "recurrence" to repeat.toJson(),
+            "dueTime" to ((if (due != null) dueTime else null)?.let { Lesson.formatTime(it) } ?: ""),
         ))
         title = ""
     }
@@ -444,7 +452,11 @@ fun QuickAddContent(
             Pill("Tomorrow", due == today.plusDays(1), { due = today.plusDays(1) }, icon = StormIcons.Calendar)
             val custom = due != null && due != today && due != today.plusDays(1)
             Pill(if (custom) due!!.format(shortDayFormat) else "Pick date", custom, { pickDate(context, due ?: today) { due = it } }, icon = StormIcons.Calendar)
-            Pill("No date", due == null, { due = null })
+            Pill("No date", due == null, { due = null; dueTime = null })
+        }
+        if (due != null) PillFlow {
+            Pill("No time", dueTime == null, { dueTime = null }, icon = StormIcons.Clock)
+            Pill(dueTime?.format(timeFormat) ?: "Set time", dueTime != null, { pickTime(context, dueTime ?: LocalTime.of(9, 0)) { dueTime = it } })
         }
         RepeatPills(repeat) { repeat = it }
         PillFlow {
@@ -493,6 +505,8 @@ fun TaskForm(
     var subjectId by remember { mutableStateOf(initial.subject) }
     var subtasks by remember { mutableStateOf(initial.subtasks) }
     var repeat by remember { mutableStateOf(initial.recurrence ?: RecurrenceRule()) }
+    var dueTime by remember { mutableStateOf(initial.dueTime) }
+    var reminders by remember { mutableStateOf(initial.reminders.toSet()) }
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
 
@@ -508,6 +522,9 @@ fun TaskForm(
             val cleaned = subtasks.filter { it.title.isNotBlank() }.map { it.copy(title = it.title.trim()) }
             if (cleaned != initial.subtasks) put("subtasks", Subtask.toJson(cleaned))
             if (repeat != (initial.recurrence ?: RecurrenceRule())) put("recurrence", repeat.toJson())
+            val time = if (due == null) null else dueTime
+            if (time != initial.dueTime) put("dueTime", time?.let { Lesson.formatTime(it) } ?: "")
+            if (reminders != initial.reminders.toSet()) put("reminders", reminders.sorted())
         }
         onSave(jsonOf(*fields.toList().toTypedArray()))
     }
@@ -522,8 +539,22 @@ fun TaskForm(
                 Pill("Tomorrow", due == today.plusDays(1), { due = today.plusDays(1) })
                 val custom = due != null && due != today && due != today.plusDays(1)
                 Pill(if (custom) due!!.format(shortDayFormat) else "Pick date", custom, { pickDate(context, due ?: today) { due = it } }, icon = StormIcons.Calendar)
-                Pill("None", due == null, { due = null })
+                Pill("None", due == null, { due = null; dueTime = null })
             }
+            if (due != null) PillFlow {
+                Pill("No time", dueTime == null, { dueTime = null }, icon = StormIcons.Clock)
+                Pill(dueTime?.format(timeFormat) ?: "Set time", dueTime != null, { pickTime(context, dueTime ?: LocalTime.of(9, 0)) { dueTime = it } })
+            }
+        }
+        if (due != null && dueTime != null) FormSection(StormIcons.Bell, "Remind me") {
+            PillFlow {
+                val atTime = reminders.isEmpty() || 0 in reminders
+                Pill("At time", atTime, { reminders = if (0 in reminders) reminders - 0 else reminders + 0 })
+                listOf(10 to "10 min before", 30 to "30 min before", 60 to "1 hour before", 1440 to "1 day before").forEach { (m, label) ->
+                    Pill(label, m in reminders, { reminders = if (m in reminders) reminders - m else reminders + m })
+                }
+            }
+            Text("Pick none to be reminded at the time.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         FormSection(StormIcons.Repeat, "Repeat") {
             RepeatPills(repeat, showIcon = false) { repeat = it }

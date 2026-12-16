@@ -62,9 +62,22 @@ data class Task(
     val subtasks: List<Subtask> = emptyList(),
     /** Repeat rule (same shape as events). Ticking a repeating task makes the next one, see [TaskRepeat]. */
     val recurrence: RecurrenceRule? = null,
+    /** Time of day it is due (local wall clock). null = just the day. [due] stays the day at local noon either way. */
+    val dueTime: LocalTime? = null,
+    /** Minutes before [dueTime] to remind. Empty = remind at the due time. Ignored when there is no time. */
+    val reminders: List<Int> = emptyList(),
 ) {
     val repeats: Boolean get() = (recurrence?.frequency ?: Frequency.none) != Frequency.none
     val subtasksDone: Int get() = subtasks.count { it.done }
+
+    /** What to sort by: the exact moment when it has a time, else the day (at noon). */
+    val sortKey: Instant? get() = dueAt() ?: due
+
+    /** The moment it is due: the due day at [dueTime], or null when it has no day or no time. */
+    fun dueAt(zone: ZoneId = ZoneId.systemDefault()): Instant? {
+        val day = due?.atZone(zone)?.toLocalDate() ?: return null
+        return dueTime?.let { day.atTime(it).atZone(zone).toInstant() }
+    }
 
     companion object {
         fun from(j: JsonObject) = Task(
@@ -78,6 +91,8 @@ data class Task(
             subject = j.optStr("subject"),
             subtasks = Subtask.listFrom(j.arr("subtasks")),
             recurrence = RecurrenceRule.from(j.obj("recurrence")),
+            dueTime = Lesson.parseTime(j.str("dueTime")),
+            reminders = j.arr("reminders")?.mapNotNull { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() } ?: emptyList(),
         )
 
         /** Spec: due dates are date-only, stored at local noon so they land on the same day nearby. */

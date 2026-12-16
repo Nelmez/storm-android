@@ -125,8 +125,8 @@ fun TodayContent(
     val today = now.toLocalDate()
     val nowI = now.atZone(zone).toInstant()
     fun day(t: Task): LocalDate? = t.due?.atZone(zone)?.toLocalDate()
-    val overdue = tasks.filter { !it.completed && day(it)?.isBefore(today) == true }.sortedBy { it.due }
-    val todays = tasks.filter { day(it) == today }.sortedWith(compareBy({ it.completed }, { -it.priority.ordinal }))
+    val overdue = tasks.filter { !it.completed && day(it)?.isBefore(today) == true }.sortedBy { it.sortKey }
+    val todays = tasks.filter { day(it) == today }.sortedWith(compareBy<Task>({ it.completed }, { it.dueTime == null }, { it.dueTime }, { -it.priority.ordinal }))
     val doneToday = todays.count { it.completed }
     val openToday = todays.size - doneToday
     val occ = remember(events, today) { occurrencesBetween(events, today, today.plusDays(1), zone).onDay(today, zone) }

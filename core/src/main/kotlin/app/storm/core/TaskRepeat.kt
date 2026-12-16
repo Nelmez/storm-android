@@ -42,6 +42,8 @@ object TaskRepeat {
             "due" to Task.dueAtNoon(next, zone), "project" to (task.project ?: ""), "subject" to (task.subject ?: ""),
             "subtasks" to Subtask.toJson(task.subtasks.map { it.copy(done = false) }),
             "recurrence" to rule.toJson(),
+            "dueTime" to (task.dueTime?.let { Lesson.formatTime(it) } ?: ""),
+            "reminders" to task.reminders,
         )
     }
 
