@@ -8,6 +8,9 @@ import app.storm.core.Lesson
 import app.storm.core.Subject
 import app.storm.core.Project
 import app.storm.core.Task
+import app.storm.core.TaskRepeat
+import app.storm.core.jsonOf
+import java.time.LocalDate
 import app.storm.core.isDeleted
 import app.storm.sync.SyncController
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +68,21 @@ class Repository(private val dao: StormDao, private val sync: SyncController, sc
         if (changes.isEmpty()) return
         sync.engine.update(collection, id, changes)
         sync.requestSync()
+    }
+
+    /**
+     * Ticks a task on or off. Every tick goes through here (list, widget, notification, watch) so a
+     * repeating task always makes its next one: the done task loses its rule and the next is created.
+     */
+    suspend fun setTaskDone(id: String, done: Boolean) {
+        val task = tasks.first().firstOrNull { it.id == id }
+        val next = if (done && task != null && !task.completed && task.repeats) TaskRepeat.nextTask(task, LocalDate.now()) else null
+        if (task != null && done && task.repeats) {
+            update(Collections.TASKS, id, jsonOf("completed" to true, "recurrence" to null))
+        } else {
+            update(Collections.TASKS, id, jsonOf("completed" to done))
+        }
+        if (next != null) create(Collections.TASKS, next)
     }
 
     suspend fun delete(collection: String, id: String) {

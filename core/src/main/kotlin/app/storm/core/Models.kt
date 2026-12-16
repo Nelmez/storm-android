@@ -60,7 +60,10 @@ data class Task(
     /** Subject id when this task is homework. */
     val subject: String? = null,
     val subtasks: List<Subtask> = emptyList(),
+    /** Repeat rule (same shape as events). Ticking a repeating task makes the next one, see [TaskRepeat]. */
+    val recurrence: RecurrenceRule? = null,
 ) {
+    val repeats: Boolean get() = (recurrence?.frequency ?: Frequency.none) != Frequency.none
     val subtasksDone: Int get() = subtasks.count { it.done }
 
     companion object {
@@ -74,6 +77,7 @@ data class Task(
             project = j.optStr("project"),
             subject = j.optStr("subject"),
             subtasks = Subtask.listFrom(j.arr("subtasks")),
+            recurrence = RecurrenceRule.from(j.obj("recurrence")),
         )
 
         /** Spec: due dates are date-only, stored at local noon so they land on the same day nearby. */

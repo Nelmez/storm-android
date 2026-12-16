@@ -67,7 +67,7 @@ class WatchBridge(private val context: Context, private val repo: Repository, pr
         val item = event.dataItem
         val id = item.uri.path?.removePrefix(WatchSync.TOGGLE_PREFIX)?.takeIf { it.isNotBlank() } ?: return
         val completed = DataMapItem.fromDataItem(item).dataMap.getBoolean("completed", true)
-        runCatching { repo.update(Collections.TASKS, id, jsonOf("completed" to completed)) }
+        runCatching { repo.setTaskDone(id, completed) }
             .onFailure { Log.w(TAG, "Could not apply watch tick for $id", it) }
         // Done with it; the next snapshot tells the watch the result.
         runCatching { data.deleteDataItems(item.uri).await() }

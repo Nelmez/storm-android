@@ -498,6 +498,7 @@ open class ScreenshotTest {
         "Projektowanie i administrowanie bazami", "Wychowanie fizyczne",
     ).mapIndexed { i, n -> Subject("m$i", n, listOf("#F472B6", "#5EE0B0", "#22D3EE", "#FF7A6B", "#FFB547", "#8B97FF")[i % 6], "", "") }
 
+    @Composable
     private fun sheet(maxHeight: androidx.compose.ui.unit.Dp?, content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             Box(
