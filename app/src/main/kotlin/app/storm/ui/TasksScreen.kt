@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,6 +33,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.storm.core.Collections
+import app.storm.core.Frequency
+import app.storm.core.RecurrenceRule
+import app.storm.core.TaskRepeat
 import app.storm.core.Priority
 import app.storm.core.Project
 import app.storm.core.Subject
@@ -102,7 +106,7 @@ fun rememberTaskActions(): TaskActions {
     return remember {
         lateinit var a: TaskActions
         a = TaskActions(
-            toggle = { t -> scope.launch { c.repo.update(Collections.TASKS, t.id, jsonOf("completed" to !t.completed)) } },
+            toggle = { t -> scope.launch { c.repo.setTaskDone(t.id, !t.completed) } },
             open = { t -> a.editing = t },
             askDelete = { t -> a.deleting = t },
             add = { a.preset = null; a.adding = true },
@@ -142,6 +146,8 @@ fun TaskDialogs(actions: TaskActions, projects: List<Project>, subjects: List<Su
     if (actions.adding) {
         ModalBottomSheet(
             onDismissRequest = { actions.adding = false },
+            // Open fully: half-open, the pinned Add button would sit below the screen edge.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
         ) {
@@ -347,7 +353,7 @@ fun TaskRow(
                 color = if (task.completed) colors.onSurfaceVariant else colors.onSurface,
             )
             val due = task.due?.atZone(zone)?.toLocalDate()
-            if (due != null || project != null || subject != null || task.subtasks.isNotEmpty() || task.priority == Priority.high) {
+            if (due != null || project != null || subject != null || task.subtasks.isNotEmpty() || task.priority == Priority.high || task.repeats) {
                 Spacer(Modifier.height(5.dp))
                 FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (due != null) {
@@ -355,6 +361,7 @@ fun TaskRow(
                         MetaTag(StormIcons.Calendar, dueLabel(due, today), if (late) colors.error else colors.onSurfaceVariant)
                     }
                     if (task.priority == Priority.high && !task.completed) MetaTag(StormIcons.Flag, "High", colors.secondary)
+                    TaskRepeat.label(task.recurrence)?.let { MetaTag(StormIcons.Repeat, it, colors.onSurfaceVariant) }
                     if (task.subtasks.isNotEmpty()) {
                         val all = task.subtasksDone == task.subtasks.size
                         MetaTag(StormIcons.Checklist, "${task.subtasksDone}/${task.subtasks.size}", if (all) colors.tertiary else colors.onSurfaceVariant)
@@ -403,6 +410,7 @@ fun QuickAddContent(
     var priority by remember { mutableStateOf(Priority.medium) }
     var projectId by remember { mutableStateOf<String?>(null) }
     var subjectId by remember { mutableStateOf(initialSubject) }
+    var repeat by remember { mutableStateOf(RecurrenceRule()) }
     val colors = MaterialTheme.colorScheme
     fun submit() {
         val t = title.trim()
@@ -410,12 +418,19 @@ fun QuickAddContent(
         onAdd(jsonOf(
             "title" to t, "notes" to "", "completed" to false, "priority" to priority.name,
             "due" to (due?.let { Task.dueAtNoon(it) } ?: ""), "project" to (projectId ?: ""),
-            "subject" to (subjectId ?: ""),
+            "subject" to (subjectId ?: ""), "recurrence" to repeat.toJson(),
         ))
         title = ""
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // The options scroll and the Add button stays pinned underneath them, so a long subject list
+    // can neither push the button off the sheet nor squash it when the keyboard takes half the screen.
+    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .padding(horizontal = ScreenPadding).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         val presetSubject = initialSubject?.let { id -> subjects.firstOrNull { it.id == id } }
         Text(if (presetSubject != null) "${presetSubject.name} homework" else "New task", style = MaterialTheme.typography.titleLarge)
         SoftField(
@@ -431,6 +446,7 @@ fun QuickAddContent(
             Pill(if (custom) due!!.format(shortDayFormat) else "Pick date", custom, { pickDate(context, due ?: today) { due = it } }, icon = StormIcons.Calendar)
             Pill("No date", due == null, { due = null })
         }
+        RepeatPills(repeat) { repeat = it }
         PillFlow {
             Priority.entries.reversed().forEach { p ->
                 val pc = priorityColor(p, colors)
@@ -447,7 +463,13 @@ fun QuickAddContent(
                 Pill(sub.name, subjectId == sub.id, { subjectId = if (subjectId == sub.id) null else sub.id }, dot = parseHex(sub.color) ?: colors.outline)
             }
         }
-        PrimaryButton("Add task", { submit() }, Modifier.fillMaxWidth(), enabled = title.isNotBlank(), icon = StormIcons.Add)
+    }
+    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+    PrimaryButton(
+        "Add task", { submit() },
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(top = 12.dp, bottom = 16.dp),
+        enabled = title.isNotBlank(), icon = StormIcons.Add,
+    )
     }
 }
 
@@ -470,6 +492,7 @@ fun TaskForm(
     var projectId by remember { mutableStateOf(initial.project) }
     var subjectId by remember { mutableStateOf(initial.subject) }
     var subtasks by remember { mutableStateOf(initial.subtasks) }
+    var repeat by remember { mutableStateOf(initial.recurrence ?: RecurrenceRule()) }
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
 
@@ -484,6 +507,7 @@ fun TaskForm(
             if (subjectId != initial.subject) put("subject", subjectId ?: "")
             val cleaned = subtasks.filter { it.title.isNotBlank() }.map { it.copy(title = it.title.trim()) }
             if (cleaned != initial.subtasks) put("subtasks", Subtask.toJson(cleaned))
+            if (repeat != (initial.recurrence ?: RecurrenceRule())) put("recurrence", repeat.toJson())
         }
         onSave(jsonOf(*fields.toList().toTypedArray()))
     }
@@ -500,6 +524,13 @@ fun TaskForm(
                 Pill(if (custom) due!!.format(shortDayFormat) else "Pick date", custom, { pickDate(context, due ?: today) { due = it } }, icon = StormIcons.Calendar)
                 Pill("None", due == null, { due = null })
             }
+        }
+        FormSection(StormIcons.Repeat, "Repeat") {
+            RepeatPills(repeat, showIcon = false) { repeat = it }
+            if (repeat.frequency != Frequency.none) Text(
+                "Ticking it off brings the next one back${if (due == null) ", starting from today" else ""}.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            )
         }
         FormSection(StormIcons.Flag, "Priority") {
             PillFlow {
@@ -572,4 +603,45 @@ fun SubtaskEditor(items: List<Subtask>, onChange: (List<Subtask>) -> Unit) {
             CircleButton(StormIcons.Add, "Add step", { addDraft() })
         }
     }
+}
+
+/** Never / Daily / Weekly / Monthly / Custom… for a task. Custom picks "every N days, weeks or months". */
+@Composable
+fun RepeatPills(rule: RecurrenceRule, showIcon: Boolean = true, onChange: (RecurrenceRule) -> Unit) {
+    var custom by remember { mutableStateOf(false) }
+    val simple = rule.frequency == Frequency.none || rule.interval <= 1
+    PillFlow {
+        Pill("Never", rule.frequency == Frequency.none, { onChange(RecurrenceRule()) }, icon = if (showIcon) StormIcons.Repeat else null)
+        listOf(Frequency.daily, Frequency.weekly, Frequency.monthly).forEach { f ->
+            Pill(TaskRepeat.label(RecurrenceRule(f))!!, simple && rule.frequency == f, { onChange(rule.copy(frequency = f, interval = 1)) })
+        }
+        Pill(if (simple) "Custom" else TaskRepeat.label(rule)!!, !simple, { custom = true })
+    }
+    if (custom) CustomRepeatDialog(rule, { custom = false }) { onChange(it); custom = false }
+}
+
+@Composable
+private fun CustomRepeatDialog(initial: RecurrenceRule, onDismiss: () -> Unit, onDone: (RecurrenceRule) -> Unit) {
+    var every by remember { mutableStateOf(maxOf(if (initial.frequency == Frequency.none) 2 else initial.interval, 1)) }
+    var unit by remember { mutableStateOf(if (initial.frequency == Frequency.none) Frequency.weekly else initial.frequency) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Repeat every") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CircleButton(StormIcons.Remove, "Fewer", { if (every > 1) every-- })
+                    Text("$every", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.widthIn(min = 32.dp))
+                    CircleButton(StormIcons.Add, "More", { if (every < 99) every++ })
+                }
+                PillFlow {
+                    listOf(Frequency.daily to "days", Frequency.weekly to "weeks", Frequency.monthly to "months").forEach { (f, label) ->
+                        Pill(if (every == 1) label.dropLast(1) else label, unit == f, { unit = f })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(initial.copy(frequency = unit, interval = every)) }) { Text("Done") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -501,6 +503,34 @@ open class ScreenshotTest {
                     .background(MaterialTheme.colorScheme.surfaceContainer).padding(top = 24.dp),
             ) { QuickAddContent(projects, today, {}, initialTitle = "Exercises 5.1 to 5.6", subjects = subjects, initialSubject = "s1", initialDue = today.plusDays(1)) }
         }
+    }
+
+    /** A real school's worth of subjects: the options scroll and Add task stays pinned at full height. */
+    private val manySubjects = listOf(
+        "Biologia", "Chemia", "Fizyka", "Geografia", "Historia", "Język angielski", "Język angielski zawodowy",
+        "Język niemiecki", "Język polski", "Matematyka", "Programowanie aplikacji internetowych.",
+        "Projektowanie i administrowanie bazami", "Wychowanie fizyczne",
+    ).mapIndexed { i, n -> Subject("m$i", n, listOf("#F472B6", "#5EE0B0", "#22D3EE", "#FF7A6B", "#FFB547", "#8B97FF")[i % 6], "", "") }
+
+    @Composable
+    private fun sheet(maxHeight: androidx.compose.ui.unit.Dp?, content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .then(if (maxHeight != null) Modifier.heightIn(max = maxHeight) else Modifier.statusBarsPadding().padding(top = 48.dp))
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(top = 24.dp),
+            ) { content() }
+        }
+    }
+
+    @Test fun quickAddManySubjects() = shot("6c-quick-add-many-subjects") {
+        sheet(null) { QuickAddContent(projects, today, {}, subjects = manySubjects) }
+    }
+
+    /** Roughly what's left above the keyboard on the phone. */
+    @Test fun quickAddKeyboardUp() = shot("6d-quick-add-keyboard-up") {
+        sheet(380.dp) { QuickAddContent(projects, today, {}, initialTitle = "Zadanie 5.3", subjects = manySubjects) }
     }
 }
 

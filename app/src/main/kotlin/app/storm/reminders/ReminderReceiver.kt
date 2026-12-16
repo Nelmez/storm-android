@@ -22,7 +22,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 container.scope.launch {
                     try {
-                        container.repo.update(Collections.TASKS, id, jsonOf("completed" to true))
+                        container.repo.setTaskDone(id, true)
                     } finally {
                         pending.finish()
                     }

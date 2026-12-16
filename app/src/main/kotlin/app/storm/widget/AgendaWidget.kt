@@ -118,7 +118,7 @@ class ToggleTaskAction : ActionCallback {
         val id = parameters[TaskIdKey] ?: return
         val c = (context.applicationContext as StormApp).container
         val task = c.repo.tasks.first().firstOrNull { it.id == id } ?: return
-        c.repo.update(Collections.TASKS, id, jsonOf("completed" to !task.completed))
+        c.repo.setTaskDone(id, !task.completed)
         AgendaWidget().updateAll(context)
     }
 }
