@@ -90,6 +90,11 @@ class Settings(context: Context) {
         _theme.value = value
     }
 
+    /** Calendar tab layout last picked on this phone: a CalendarView name (Week, Month or Agenda). */
+    var calendarView: String
+        get() = prefs.getString("calendarView", "Week") ?: "Week"
+        set(value) { prefs.edit().putString("calendarView", value).apply() }
+
     /** Whether Storm already asked for the notification permission once (Android 13+). */
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("askedNotificationPermission", false)
