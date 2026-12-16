@@ -78,18 +78,39 @@ private fun EventsCalendarScreen(bottomSpace: Dp, fabBottom: Dp, onMode: (Calend
     val events2 = rememberEventActions()
     val forecast by c.weather.forecast.collectAsState()
 
+    var view by remember { mutableStateOf(runCatching { CalendarView.valueOf(c.settings.calendarView) }.getOrDefault(CalendarView.Week)) }
+    val onView: (CalendarView) -> Unit = { view = it; c.settings.calendarView = it.name }
+    val now = LocalDateTime.now()
+
     Box(Modifier.fillMaxSize()) {
-        CalendarContent(
-            events = events, projects = projects, selected = selected, today = today, now = LocalDateTime.now(), zone = zone,
-            onSelect = { selectedEpoch = it.toEpochDay() },
-            onOpen = { events2.editing = it },
-            bottomSpace = bottomSpace,
-            onMode = onMode,
-            forecast = forecast,
-        )
+        androidx.compose.animation.Crossfade(view, label = "calendar-view") { v ->
+            when (v) {
+                CalendarView.Week -> CalendarContent(
+                    events = events, projects = projects, selected = selected, today = today, now = now, zone = zone,
+                    onSelect = { selectedEpoch = it.toEpochDay() },
+                    onOpen = { events2.editing = it },
+                    bottomSpace = bottomSpace,
+                    onMode = onMode,
+                    forecast = forecast,
+                    onView = onView,
+                )
+                CalendarView.Month -> MonthContent(
+                    events, projects, selected, today, now, zone,
+                    onSelect = { selectedEpoch = it.toEpochDay() }, onOpen = { events2.editing = it },
+                    bottomSpace = bottomSpace, onView = onView, onMode = onMode, forecast = forecast,
+                )
+                CalendarView.Agenda -> AgendaContent(
+                    events, projects, today, now, zone, onOpen = { events2.editing = it },
+                    bottomSpace = bottomSpace, onView = onView, onMode = onMode,
+                )
+            }
+        }
+        // Week keeps its round +; Month and Agenda say which day the event goes on.
+        val addDay = if (view == CalendarView.Agenda) today else selected
         StormFab(
-            StormIcons.Add, "New event", onClick = { events2.addingOn = selected },
+            StormIcons.Add, "New event", onClick = { events2.addingOn = addDay },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = fabBottom),
+            label = if (view == CalendarView.Week) null else addOnLabel(addDay),
         )
     }
     EventDialogs(events2)
@@ -147,6 +168,7 @@ fun CalendarContent(
     bottomSpace: Dp,
     onMode: ((CalendarMode) -> Unit)? = null,
     forecast: Forecast? = null,
+    onView: ((CalendarView) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -162,10 +184,11 @@ fun CalendarContent(
             ScreenHeader(
                 selected.month.getDisplayName(JTextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.uppercase() },
                 eyebrow = "${selected.year} · Week ${selected.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
-                below = onMode?.let { m -> { CalendarModeSwitch(CalendarMode.Calendar, m) } },
+                below = if (onMode != null || onView != null) ({ CalendarHeaderControls(CalendarView.Week, onView, onMode) }) else null,
             ) {
                 if (weekStart != today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) {
-                    SoftButton("Today", { onSelect(today) }, Modifier.height(44.dp))
+                    if (onView != null) TodayDateButton(today) { onSelect(today) }
+                    else SoftButton("Today", { onSelect(today) }, Modifier.height(44.dp))
                     Spacer(Modifier.width(8.dp))
                 }
                 CircleButton(StormIcons.Left, "Previous week", { onSelect(selected.minusDays(7)) })

@@ -464,7 +464,21 @@ open class ScreenshotTest {
     }
 
     @Test fun calendarWithSwitch() = shot("3c-calendar-switch") {
-        WithNav(Tab.Calendar) { CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom, onMode = {}); Fab() }
+        WithNav(Tab.Calendar) { CalendarContent(events, projects, today, today, now, zone, {}, {}, bottom, onMode = {}, onView = {}); Fab() }
+    }
+
+    @Test fun calendarMonth() = shot("3d-calendar-month") {
+        WithNav(Tab.Calendar) {
+            MonthContent(events, projects, today.plusDays(1), today, now, zone, {}, {}, bottom, onView = {}, onMode = {}, forecast = forecast)
+            Fab(addOnLabel(today.plusDays(1)))
+        }
+    }
+
+    @Test fun calendarAgenda() = shot("3e-calendar-agenda") {
+        WithNav(Tab.Calendar) {
+            AgendaContent(events, projects, today, now, zone, {}, bottom, onView = {}, onMode = {})
+            Fab(addOnLabel(today))
+        }
     }
 
     @Test fun lessonForm() = shot("11-lesson-form") {
