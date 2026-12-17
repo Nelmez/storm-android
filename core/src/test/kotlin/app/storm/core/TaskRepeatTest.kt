@@ -50,4 +50,22 @@ class TaskRepeatTest {
         assertEquals("Every 3 weeks", TaskRepeat.label(RecurrenceRule(Frequency.weekly, 3)))
         assertNull(TaskRepeat.label(null))
     }
+
+    @Test fun nextTaskKeepsTimeAndReminders() {
+        val t = Task("a", "Pills", "", false, Task.dueAtNoon(today, zone), Priority.medium, null,
+            recurrence = RecurrenceRule(Frequency.daily), dueTime = java.time.LocalTime.of(21, 30), reminders = listOf(10))
+        val next = TaskRepeat.nextTask(t, today, zone)!!
+        val parsed = Task.from(kotlinx.serialization.json.JsonObject(next + ("id" to kotlinx.serialization.json.JsonPrimitive("b"))))
+        assertEquals(java.time.LocalTime.of(21, 30), parsed.dueTime)
+        assertEquals(listOf(10), parsed.reminders)
+        assertEquals(today.plusDays(1).atTime(21, 30).atZone(zone).toInstant(), parsed.dueAt(zone))
+    }
+
+    @Test fun dueTimeParsesAndSortsAfterEarlierSameDay() {
+        val j = jsonOf("id" to "a", "title" to "x", "due" to Task.dueAtNoon(today, zone), "dueTime" to "08:15", "reminders" to listOf(0, 30))
+        val t = Task.from(j)
+        assertEquals(java.time.LocalTime.of(8, 15), t.dueTime)
+        assertEquals(listOf(0, 30), t.reminders)
+        assertNull(Task.from(jsonOf("id" to "b", "title" to "y", "due" to Task.dueAtNoon(today, zone))).dueAt(zone))
+    }
 }

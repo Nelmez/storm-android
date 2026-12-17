@@ -127,7 +127,7 @@ class ReminderScheduler(
             )
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_TASKS, "Task reminders", NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = "Tasks due today, in the morning" },
+                    .apply { description = "Tasks due today (in the morning) or at their due time" },
             )
         }
 
